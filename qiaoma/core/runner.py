@@ -20,7 +20,7 @@ NOT_DONE_MARKER = "我还没做完"
 _RESULT_PREFIX = "\nQIAOMA_RESULT:"
 
 
-def _has_not_done_marker(source: str) -> bool:
+def has_not_done_marker(source: str) -> bool:
     """标记必须是形如 ``# 我还没做完`` 的注释行，题面注释中提到不算。"""
     for line in source.splitlines():
         stripped = line.strip()
@@ -137,7 +137,7 @@ def _run_check(
 ) -> CheckResult:
     workspace = workspace.resolve()
     source = exercise.path(workspace).read_text(encoding="utf-8")
-    if _has_not_done_marker(source):
+    if has_not_done_marker(source):
         return CheckResult(
             "blocked",
             "这道题还带着「我还没做完」标记：先修复代码，再删除标记所在行。",

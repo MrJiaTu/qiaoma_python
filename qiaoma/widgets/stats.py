@@ -2,39 +2,98 @@
 
 from __future__ import annotations
 
+from shutil import get_terminal_size
 from typing import TYPE_CHECKING
 
+from rich.cells import cell_len
 from rich.text import Text
 
 if TYPE_CHECKING:
     from ..core.stats import LearningStats
 
+_TEAL = "#53dfc2"
+_BLUE = "#87bfff"
+_GOLD = "#ffc474"
+_MUTED = "#a2b8d2"
+_BAR = " ▁▂▃▄▅▆▇█"
 
-def format_stats(stats: LearningStats) -> Text:
-    ratio = stats.completed / stats.total if stats.total else 0
-    filled = int(24 * ratio)
-    view = Text()
-    view.append("学习统计    ", "bold")
-    if stats.today_attempts:
-        view.append("✓ 今日已打卡", "green")
+
+def _week_chart(stats: LearningStats, width: int) -> Text:
+    """按检查次数绘制七列。每列至少容纳两个汉字，今天总在最右侧。"""
+    week = stats.recent
+    counts = [count for _, count in week]
+    peak = max(counts)
+    chart = Text()
+    chart.append("近 7 天  ", f"bold {_BLUE}")
+    chart.append(f"{week[0][0]:%m/%d} — {week[-1][0]:%m/%d}", _MUTED)
+    label = f"共 {sum(counts)} 次检查" if width >= 54 else f"共 {sum(counts)} 次"
+    chart.append(" " * max(2, width - chart.cell_len - cell_len(label)))
+    chart.append(label + "\n", "bold")
+
+    col = width // 7
+    if peak:
+        for count in counts:
+            chart.append(str(count).center(col), "bold" if count else _MUTED)
+        chart.append("\n")
+        # 每行 8 级高度。有记录的日期至少显示一格。
+        heights = [max(1, round(n * 24 / peak)) if n else 0 for n in counts]
+        for row in (16, 8, 0):
+            for i, height in enumerate(heights):
+                mark = _BAR[max(0, min(height - row, 8))] * (col - 2)
+                if not height and not row:
+                    mark = "─" * (col - 2)
+                color = _TEAL if i == 6 else _BLUE
+                chart.append(mark.center(col), color if height else _MUTED)
+            chart.append("\n")
     else:
-        view.append("今日待打卡", "yellow")
-    view.append(f"\n\n总进度 {stats.completed}/{stats.total}  ", "bold")
-    view.append("━" * filled, "cyan")
-    view.append("─" * (24 - filled), "dim")
-    view.append(f"  {ratio:.1%}\n\n")
+        chart.append("\n完成一次检查，就能记录今天的学习。\n", _MUTED)
+        chart.append(("─" * (col - 2)).center(col) * 7 + "\n", _MUTED)
+    for i, (day, _) in enumerate(week):
+        label = "今天" if i == 6 else "周" + "一二三四五六日"[day.weekday()]
+        chart.append(label.center(col - 2), f"bold {_TEAL}" if i == 6 else _MUTED)
+    return chart
+
+
+def format_stats(stats: LearningStats, *, width: int | None = None) -> Text:
+    """按可用列数安排统计与活动图，窄屏上压缩间距。"""
+    width = min(63, width if width is not None else get_terminal_size().columns)
+    narrow = width < 54
+    gap = "  " if narrow else "      "
+    view = Text()
+    view.append("学习统计", "bold")
+    view.append(" " * max(2, width - 20))
+    if stats.today_attempts:
+        view.append("✓ 今日已打卡", f"bold {_TEAL}")
+    else:
+        view.append("○ 今日待打卡", _GOLD)
+    ratio = stats.completed / stats.total if stats.total else 0
+    label = f"总进度 {stats.completed}/{stats.total}"
+    bar_width = max(4, width - cell_len(label) - 10)
+    filled = max(1, int(bar_width * ratio)) if stats.completed else 0
+    view.append(f"\n\n{label}  ", "bold")
+    view.append("━" * filled, _TEAL)
+    view.append("─" * (bar_width - filled), _MUTED)
+    view.append(f"  {ratio:>6.1%}\n", f"bold {_TEAL}")
+    check = "" if narrow else "检查"
     view.append(
-        f"今日检查 {stats.today_attempts} 次    累计检查 {stats.attempts} 次"
-        f"    通过 {stats.passes} 次\n"
-        f"连续打卡 {stats.streak} 天    最长 {stats.best_streak} 天"
-        f"    累计 {stats.active_days} 天\n\n"
+        f"今日{check} {stats.today_attempts} 次{gap}累计{check} {stats.attempts} 次"
+        f"{gap}通过 {stats.passes} 次\n\n"
     )
-    view.append("成就  ", "bold")
+    if stats.recent:
+        view.append(_week_chart(stats, width))
+        view.append("\n\n")
+    view.append(f"连续打卡 {stats.streak} 天", f"bold {_TEAL}")
+    view.append(f"{gap}最长 {stats.best_streak} 天{gap}累计 {stats.active_days} 天\n\n")
+
+    view.append("成就  ", f"bold {_GOLD}")
     if stats.achievements:
         for i, badge in enumerate(stats.achievements):
             if i:
-                view.append("  ·  " if i % 3 else "\n      ", "dim")
-            view.append(badge, "yellow")
+                view.append("  ·  " if i % (2 if narrow else 3) else "\n      ", _MUTED)
+            view.append(badge)
     else:
-        view.append("通过第一题，解锁你的首个成就。", "dim")
+        view.append("尚未解锁", _MUTED)
+    if stats.next_goal:
+        view.append("\n目标  ", f"bold {_BLUE}")
+        view.append(stats.next_goal)
     return view

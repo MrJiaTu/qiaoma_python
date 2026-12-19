@@ -4,6 +4,7 @@
 
     qiaoma                     # 打开做题界面
     qiaoma init --path <dir>   # 创建学习工作区
+    qiaoma update-checks       # 更新未被修改的原版判题文件
     qiaoma topics              # 打开课程地图
     qiaoma stats               # 查看打卡与成就
     qiaoma favorite variables01  # 收藏或取消收藏
@@ -30,6 +31,7 @@ from .core.manifest import Exercise, load_manifest
 from .core.reset import reset_exercise
 from .core.runner import run_check
 from .core.state import State
+from .core.upgrade import update_checks
 from .core.workspace import find_workspace, init_workspace
 
 console = Console()
@@ -51,6 +53,20 @@ def _cmd_init(args: argparse.Namespace) -> None:
     init_workspace(path)
     console.print(f"[green]工作区已就绪：[/green]{path}")
     console.print(f"接下来运行：\n    cd {path}\n    qiaoma")
+
+
+def _cmd_update_checks(args: argparse.Namespace) -> None:
+    workspace = _require_workspace(args.workspace)
+    # 显式路径无效时不能更新自动回退的主目录工作区。
+    if args.workspace and not Path(args.workspace).resolve().is_relative_to(workspace):
+        console.print("[red]指定路径不在学习工作区内。[/red]")
+        raise SystemExit(1)
+    try:
+        updated, skipped = update_checks(workspace)
+    except OSError as error:
+        console.print(Text(f"更新判题文件失败：{error}", style="red"))
+        raise SystemExit(1) from error
+    console.print(f"已更新 {updated} 个判题文件，跳过 {skipped} 个。")
 
 
 def _cmd_list(args: argparse.Namespace) -> None:
@@ -216,6 +232,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--path", required=True, help="工作区目录，例如 ~/qiaoma-workspace"
     )
     p_init.set_defaults(func=_cmd_init)
+
+    p_update = sub.add_parser("update-checks", help="更新未被修改的原版判题文件")
+    p_update.set_defaults(func=_cmd_update_checks)
 
     p_topics = sub.add_parser("topics", help="打开交互式课程地图")
     p_topics.set_defaults(func=lambda a: _cmd_tui(a, picker=True))

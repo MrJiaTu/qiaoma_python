@@ -21,23 +21,27 @@ class TopicItem(ListItem):
     DEFAULT_CSS = """
     TopicItem { layout: horizontal; }
     TopicItem .name { width: 1fr; }
+    TopicItem .count { color: #a2b8d2; }
     """
 
     def __init__(self, topic: Topic, done: int, total: int, current: bool) -> None:
         self.topic_id = topic.id
-        mark = "▶" if current else "·"
+        name = Text()
         if total and done == total:
-            mark = "✔"
-        name = Text(
-            f"{mark} {topic.track}  {topic.name}", style="bold" if current else ""
-        )
+            name.append("✔", style="#53dfc2")
+        elif current:
+            name.append("▶", style="#ffc474")
+        else:
+            name.append("·", style="#a2b8d2")
+        name.append(f"  {topic.track}  ", style="#87bfff")
+        name.append(topic.name, style="bold" if current else "")
         filled = 10 * done // total if total else 0
         meter = Text("  ")
-        meter.append("━" * filled, style="bold green")
-        meter.append("─" * (10 - filled), style="dim")
+        meter.append("━" * filled, style="bold #53dfc2")
+        meter.append("─" * (10 - filled), style="#37506c")
         super().__init__(
             Label(name, classes="name"),
-            Label(f" {done}/{total}"),
+            Label(f" {done}/{total}", classes="count"),
             Label(meter, classes="meter"),
         )
 
@@ -46,12 +50,13 @@ class TopicPickerScreen(ModalScreen[str | None]):
     """按回车先进入子列表，子列表选定后返回 exercise_id。"""
 
     DEFAULT_CSS = """
-    TopicPickerScreen { align: center middle; }
+    TopicPickerScreen { align: center middle; background: #0b1322 85%; }
     TopicPickerScreen #tracks { text-align: center; }
     TopicPickerScreen CoursePanel.narrow #tracks { width: 30; max-width: 100%; }
     TopicPickerScreen CoursePanel.narrow .meter { display: none; }
     TopicPickerScreen CoursePanel.narrow #preview { height: 2; }
-    TopicPickerScreen #preview { color: $text-muted; }
+    TopicPickerScreen #preview { color: #a2b8d2; margin-bottom: 1; }
+    TopicPickerScreen CoursePanel.short #preview { margin-bottom: 0; }
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -91,10 +96,14 @@ class TopicPickerScreen(ModalScreen[str | None]):
             panel.border_title = (
                 f"课程地图 · 已完成 {completed}/{len(app.manifest.exercises)} 题"
             )
-            yield Label(id="tracks")
+            yield Label(id="tracks", classes="heading")
             yield ListView(*items, initial_index=start)
             yield Label(id="preview")
-            yield Label("←→ 轨道  ↑↓ 课题  Enter 选题  Esc 返回", classes="guide")
+            yield Label(
+                "[bold #53dfc2]←→[/] 轨道  [bold #53dfc2]↑↓[/] 课题  "
+                "[bold #53dfc2]Enter[/] 选题  [bold #53dfc2]Esc[/] 返回",
+                classes="guide",
+            )
 
     def on_mount(self) -> None:
         self.query_one(ListView).focus()
@@ -108,7 +117,9 @@ class TopicPickerScreen(ModalScreen[str | None]):
         for track, (done, total) in self._track_progress.items():
             if tracks:
                 tracks.append(" ")
-            style = "reverse cyan" if track == topic.track else "dim"
+            style = (
+                "bold #0b1322 on #53dfc2" if track == topic.track else "#a2b8d2"
+            )
             tracks.append(f" {track} {done}/{total} ", style=style)
         self.query_one("#tracks", Label).update(tracks)
         self.query_one("#preview", Label).update(Text(topic.description))

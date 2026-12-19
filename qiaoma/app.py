@@ -26,19 +26,33 @@ class QiaomaApp(App):
     Screen {
         layout: vertical;
     }
+    ExerciseScreen {
+        background: #0b1322;
+        color: #ecf3ff;
+    }
     #title-bar {
-        dock: top;
         height: auto;
-        background: $boost;
-        color: $text;
         padding: 0 1;
+        background: #192b43;
     }
-    #editor {
+    #work-area { height: 1fr; }
+    ExerciseScreen.wide StudySummary { display: block; }
+    #editor, #editor:focus {
+        width: 1fr;
         height: 1fr;
+        border: round #37506c;
+        border-title-color: #87bfff;
+        border-subtitle-color: #a2b8d2;
+        background: #111e32;
+        scrollbar-size-vertical: 1;
+        scrollbar-color: #37506c;
+        scrollbar-background: #111e32;
     }
+    #editor:focus { border-title-color: #53dfc2; }
     #panels {
         height: auto;
         max-height: 45%;
+        scrollbar-size-vertical: 1;
     }
     """
 

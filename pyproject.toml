@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qiaoma"
-version = "0.6.0"
+version = "0.7.0"
 description = "敲码：在终端里手敲 Python 代码学习 —— rustlings/pythonlings 风格的中文练习工具"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,6 +13,7 @@ authors = [{ name = "qiaoma" }]
 dependencies = [
     "textual>=0.60",
     "rich>=13.0",
+    "pygments>=2.13",
     "tomli>=2.0; python_version < '3.11'",
 ]
 

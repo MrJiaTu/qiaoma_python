@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, ClassVar
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
+from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
@@ -20,15 +21,24 @@ if TYPE_CHECKING:
 
 class StatsModal(ModalScreen[None]):
     DEFAULT_CSS = """
-    StatsModal { align: center middle; }
-    StatsModal > Vertical {
-        width: 68;
+    StatsModal { align: center middle; background: #0b1322 85%; }
+    StatsModal > VerticalScroll {
+        width: 73;
         max-width: 96%;
         height: auto;
         max-height: 96%;
-        border: round $accent;
-        background: $surface;
-        padding: 1 2;
+        border: round #37506c;
+        border-subtitle-color: #a2b8d2;
+        background: #111e32;
+        color: #ecf3ff;
+        padding: 1 3;
+    }
+    StatsModal.narrow > VerticalScroll { padding: 0 1; }
+    StatsModal #stats-review {
+        margin-top: 1;
+        padding: 0 1;
+        background: #192b43;
+        color: #a2b8d2;
     }
     """
     BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "返回")]
@@ -36,14 +46,30 @@ class StatsModal(ModalScreen[None]):
     def __init__(self, app_ref: QiaomaApp) -> None:
         super().__init__()
         self._stats = app_ref.state.stats(app_ref.manifest)
+        self._mistakes = len(app_ref.state.review_exercises(app_ref.manifest))
+        self._favorites = len(
+            app_ref.state.review_exercises(app_ref.manifest, "favorites")
+        )
 
     def compose(self) -> ComposeResult:
-        with Vertical():
-            yield Static(format_stats(self._stats), id="stats-summary")
+        with VerticalScroll() as frame:
+            frame.border_subtitle = "↑↓ 滚动   Esc 返回"
+            yield Static(id="stats-summary")
             yield Static(
-                "\n[dim]每天完成一次检查即可打卡，未删除标记的题目不计入。[/dim]"
+                f"错题本 [bold]{self._mistakes}[/]  收藏夹 [bold]{self._favorites}[/]"
+                "  返回后按 F7 复习",
+                id="stats-review",
             )
-            yield Static("[dim]Esc 返回[/dim]")
+
+    def on_resize(self, event: Resize) -> None:
+        self.set_class(event.size.width < 68, "narrow")
+        self.call_after_refresh(self._update_summary)
+
+    def _update_summary(self) -> None:
+        width = self.query_one(VerticalScroll).content_size.width
+        self.query_one("#stats-summary", Static).update(
+            format_stats(self._stats, width=width - 2)
+        )
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -53,16 +79,30 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
     """从当前可访问的错题或收藏中选择复习起点。"""
 
     DEFAULT_CSS = """
-    ReviewModal { align: center middle; }
+    ReviewModal { align: center middle; background: #0b1322 85%; }
     ReviewModal > Vertical {
         width: 74;
         max-width: 96%;
         height: 80%;
-        border: round $accent;
-        background: $surface;
+        max-height: 18;
+        border: round #37506c;
+        background: #111e32;
+        color: #ecf3ff;
         padding: 1 2;
     }
-    ReviewModal OptionList { height: 1fr; margin: 1 0; border: none; }
+    ReviewModal OptionList, ReviewModal OptionList:focus {
+        height: 1fr;
+        margin: 1 0;
+        background: #192b43;
+        border: round #37506c;
+        padding: 0 1;
+    }
+    ReviewModal OptionList:focus > .option-list--option-highlighted {
+        color: #0b1322;
+        background: #53dfc2;
+        text-style: bold;
+    }
+    ReviewModal OptionList > .option-list--option-disabled { color: #a2b8d2; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("tab,shift+tab", "switch_source", "切换列表", priority=True),
@@ -83,7 +123,7 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             yield Static(id="review-tabs")
             yield OptionList()
             yield Static(
-                "[dim]Tab 切换列表    ↑↓ 选题    Enter 从这里复习    Esc 返回[/dim]"
+                "[#a2b8d2]Tab 切换列表    ↑↓ 选题    Enter 从这里复习    Esc 返回[/]"
             )
 
     def on_mount(self) -> None:
@@ -97,7 +137,9 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
         tabs = Text("复习    ", style="bold")
         for key, name in self.SOURCES.items():
             label = f" {name} {len(self._queues[key])} "
-            tabs.append(label, "reverse cyan" if self.source == key else "dim")
+            tabs.append(
+                label, "#0b1322 on #53dfc2" if self.source == key else "#a2b8d2"
+            )
             tabs.append("  ")
         self.query_one("#review-tabs", Static).update(tabs)
         exercises = self._queues[self.source]

@@ -4,28 +4,76 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from rich.style import Style
 from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import VerticalScroll
+from textual.containers import Horizontal, VerticalScroll
+from textual.events import Resize
 from textual.screen import Screen
 from textual.timer import Timer
-from textual.widgets import Footer, Static, TextArea
+from textual.widgets import Static, TextArea
 
 from ..core.reset import reset_exercise
-from ..core.runner import CheckResult, run_check
+from ..core.runner import CheckResult, has_not_done_marker, run_check
+from ..widgets.editor import PythonEditor
+from ..widgets.progress import StudySummary
 from .learning import ReviewModal, StatsModal
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
 
 CHECK_DEBOUNCE_SECONDS = 2.0
-ADVANCE_DELAY_SECONDS = 1.2
+ADVANCE_DELAY_SECONDS = 3.0
 
 
 class TitleBar(Static):
     """顶部标题栏：课题、题目标题与学习进度。"""
+
+
+class Shortcuts(Static):
+    """按屏幕上显示的顺序列出快捷键，点击时调用相同的绑定动作。"""
+
+    DEFAULT_CSS = """
+    Shortcuts {
+        height: auto;
+        max-height: 2;
+        background: #192b43;
+        color: #ecf3ff;
+        text-align: center;
+        link-style: none;
+        link-color: #87bfff;
+        link-background-hover: #37506c;
+    }
+    """
+
+    def on_resize(self, event: Resize) -> None:
+        wide = event.size.width >= 103
+        bar = Text()
+        for binding in ExerciseScreen.BINDINGS:
+            if not isinstance(binding, Binding) or not binding.show:
+                continue
+            if bar:
+                bar.append("  " if wide else " ")
+            key = {"escape": "Esc", "ctrl+s": "Ctrl+S"}.get(
+                binding.key, binding.key.upper()
+            )
+            action = binding.action
+            if "." not in action:
+                action = "screen." + action
+            click = {"@click": action}
+            bar.append(
+                f" {key} " if wide else key,
+                Style(
+                    color="#87bfff",
+                    bgcolor="#0b1322" if wide else None,
+                    bold=True,
+                    meta=click,
+                ),
+            )
+            bar.append(" " + binding.description, Style(meta=click))
+        self.update(bar)
 
 
 class ResultPanel(Static):
@@ -35,17 +83,32 @@ class ResultPanel(Static):
     ResultPanel {
         height: auto;
         padding: 0 1;
-        border: round $primary;
+        background: #111e32;
+        border: round #37506c;
+        border-title-color: #87bfff;
+        border-subtitle-color: #a2b8d2;
     }
-    ResultPanel.passed { border: round $success; }
-    ResultPanel.failed { border: round $error; }
-    ResultPanel.blocked { border: round $warning; }
+    ResultPanel.passed {
+        border: round #53dfc2;
+        border-title-color: #53dfc2;
+        background: #0d2d32;
+    }
+    ResultPanel.failed {
+        border: round #ff8e9e;
+        border-title-color: #ff8e9e;
+        background: #2b1e30;
+    }
+    ResultPanel.blocked {
+        border: round #ffc474;
+        border-title-color: #ffc474;
+    }
     """
 
-    def show_result(self, status: str, message: str) -> None:
-        self.remove_class("passed", "failed", "blocked")
-        self.add_class(status)
-        self.update(Text(message))
+    def show_result(self, status: str, title: str, message: Text | str) -> None:
+        self.set_classes(status)
+        self.border_title = title
+        self.border_subtitle = ""
+        self.update(Text(message) if isinstance(message, str) else message)
 
 
 class HintPanel(Static):
@@ -55,7 +118,9 @@ class HintPanel(Static):
     HintPanel {
         height: auto;
         padding: 0 1;
-        border: round $accent;
+        border: round #87bfff;
+        border-title-color: #87bfff;
+        background: #192b43;
         display: none;
     }
     """
@@ -73,6 +138,7 @@ class ExerciseScreen(Screen):
         Binding("f6", "favorite", "收藏", priority=True),
         Binding("f7", "review", "复习", priority=True),
         Binding("f8", "resume_course", "续学", show=False),
+        Binding("f9", "hold", "暂停跳题", priority=True, show=False),
         Binding("ctrl+s", "save_and_check", "检查", priority=True),
         Binding("escape", "app.quit", "退出", priority=True),
     ]
@@ -96,22 +162,19 @@ class ExerciseScreen(Screen):
         self._debounce_timer: Timer | None = None
         self._advance_timer: Timer | None = None
         self._next_id: str | None = None
+        self._paused = False
 
     def compose(self) -> ComposeResult:
         yield TitleBar(id="title-bar")
-        yield TextArea(
-            language="python",
-            show_line_numbers=True,
-            tab_behavior="indent",
-            id="editor",
-        )
+        with Horizontal(id="work-area"):
+            yield PythonEditor(
+                show_line_numbers=True, tab_behavior="indent", id="editor"
+            )
+            yield StudySummary()
         with VerticalScroll(id="panels"):
             yield HintPanel(id="hints")
             yield ResultPanel(id="result")
-        footer = Footer()
-        footer.compact = True
-        footer.show_command_palette = False
-        yield footer
+        yield Shortcuts()
 
     def on_mount(self) -> None:
         if self._review_source:
@@ -133,6 +196,13 @@ class ExerciseScreen(Screen):
     def hint_panel(self) -> HintPanel:
         return self.query_one("#hints", HintPanel)
 
+    def on_resize(self, event: Resize) -> None:
+        self.set_class(event.size.width >= 108 and event.size.height >= 26, "wide")
+        self._update_title()
+
+    def on_screen_suspend(self) -> None:
+        self._stop_timer()
+
     def on_screen_resume(self) -> None:
         self._schedule_advance()
 
@@ -140,20 +210,37 @@ class ExerciseScreen(Screen):
         if (
             self.app.screen is self
             and self._next_id is not None
+            and not self._paused
             and self._advance_timer is None
         ):
             self._advance_timer = self.set_timer(ADVANCE_DELAY_SECONDS, self._advance)
 
     def _advance(self) -> None:
         self._advance_timer = None
-        if self.app.screen is self and self._next_id is not None:
+        if self.app.screen is self and self._next_id is not None and not self._paused:
             self.load_exercise(self._next_id, reviewing=bool(self._review_source))
 
-    def _cancel_advance(self) -> None:
-        self._next_id = None
+    def _stop_timer(self) -> None:
         if self._advance_timer is not None:
             self._advance_timer.stop()
             self._advance_timer = None
+
+    def _cancel_advance(self) -> None:
+        self._stop_timer()
+        self._paused = False
+        self._next_id = None
+
+    def action_hold(self) -> None:
+        """暂停时仍可查阅地图和统计，再按 F9 直接进入下一题。"""
+        if self._next_id is None:
+            return
+        if self._paused:
+            self._paused = False
+            self._advance()
+        else:
+            self._stop_timer()
+            self._paused = True
+            self.result_panel.border_subtitle = "已暂停 · F9 进入下一题"
 
     def _cancel_pending(self) -> None:
         self._revision += 1
@@ -185,11 +272,16 @@ class ExerciseScreen(Screen):
         # 打开、切题、重置都不应执行学员代码或增加打卡次数。
         with self.editor.prevent(TextArea.Changed):
             self.editor.load_text(source)
+        self.editor.border_title = Text(f"{exercise.id}.py")
+        self.editor.border_subtitle = "Python  ·  4 空格"
         self.editor.focus()
         self._update_title()
         self.result_panel.show_result(
             "ready",
-            "修复代码后删除「我还没做完」标记行 · 停顿 2 秒自动检查 · Ctrl+S 立即检查",
+            "开始练习",
+            "修好代码后，删除「我还没做完」标记行。停笔 2 秒自动检查，也可按 Ctrl+S。"
+            if has_not_done_marker(source)
+            else "停笔 2 秒自动检查，也可按 Ctrl+S。",
         )
         self._hint_level = 0
         self.hint_panel.display = False
@@ -199,33 +291,48 @@ class ExerciseScreen(Screen):
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
         topic = next(t for t in app.manifest.topics if t.id == exercise.topic)
-        done, total = app.state.topic_progress(app.manifest, topic.id)
         stats = app.state.stats(app.manifest)
-        title = Text(f"{topic.track} · {topic.name}   ", style="bold")
-        title.append(f"{exercise.id}  {exercise.title}", "cyan")
+        title = Text()
+        title.append(" >_ 敲码 ", "bold #0b1322 on #53dfc2")
+        if self.size.width >= 66:
+            title.append(f"  {topic.track}  /  {topic.name}  /", "#a2b8d2")
+        title.append(f"  {exercise.title}", "bold #ecf3ff")
         if exercise.id in app.state.favorites:
-            title.append("  ★", "yellow")
+            title.append("  ★", "#ffc474")
         if exercise.id in app.state.mistakes:
-            title.append("  错题", "red")
-        title.append("\n")
+            title.append("  错题", "#ff8e9e")
         if self._review_source:
             name = ReviewModal.SOURCES[self._review_source]
             index = self._review_ids.index(exercise.id) + 1
             title.append(
-                f"{name}复习 {index}/{len(self._review_ids)}   F8 续学   ", "yellow"
+                f"  {name}复习 {index}/{len(self._review_ids)}   F8 续学",
+                "bold #ffc474",
             )
+        elif self.has_class("wide"):
+            right = (
+                f"第 {app.manifest.exercises_for(topic.id).index(exercise) + 1:02d} 题"
+            )
+            title.append(" " * max(2, self.size.width - title.cell_len - 11))
+            title.append(right, "bold #87bfff")
         else:
-            title.append(f"课题 {done}/{total}   ", "dim")
-        title.append(
-            f"总进度 {stats.completed}/{stats.total}   连续打卡 {stats.streak} 天",
-            "dim",
-        )
+            done, total = app.state.topic_progress(app.manifest, topic.id)
+            title.append(f"\n 课题 {done}/{total}", "#53dfc2")
+            title.append(f"   总进度 {stats.completed}/{stats.total}", "#a2b8d2")
+            title.append(f"   连续 {stats.streak} 天", "#ffc474")
         self.query_one("#title-bar", TitleBar).update(title)
+        if self.has_class("wide"):
+            self.query_one(StudySummary).show_progress(
+                app.manifest, app.state, stats, topic.id
+            )
 
     # ---- 判题 ----
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
         self._cancel_pending()
+        if not self._dirty:
+            self.result_panel.show_result(
+                "ready", "编辑中", "停笔 2 秒自动检查  ·  Ctrl+S 立即检查"
+            )
         self._dirty = True
         self._debounce_timer = self.set_timer(
             CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
@@ -234,7 +341,7 @@ class ExerciseScreen(Screen):
     def action_save_and_check(self) -> None:
         self._cancel_pending()
         self.save_edits()
-        self.result_panel.show_result("blocked", "正在检查……")
+        self.result_panel.show_result("ready", "检查中", "正在运行你的代码…")
         self._run_check_worker(self.exercise_id, self._revision)
 
     def save_edits(self) -> None:
@@ -256,38 +363,94 @@ class ExerciseScreen(Screen):
         if revision != self._revision:
             return
         app = self._app_ref
+        badges = []
+        was_done = corrected = False
         if result.counts_as_attempt:
             app.refresh_state()
             before = app.state.stats(app.manifest).achievements
+            was_done = app.state.is_done(self.exercise_id)
+            corrected = self.exercise_id in app.state.mistakes
             app.state.record_result(self.exercise_id, result.status)
             app.state.save()
             self._update_title()
-            for name in app.state.stats(app.manifest).achievements:
-                if name not in before:
-                    self.notify(f"解锁成就 · {name}")
+            badges = [
+                name
+                for name in app.state.stats(app.manifest).achievements
+                if name not in before
+            ]
 
-        if not result.passed:
-            self.result_panel.show_result(result.status, result.message)
-            return
-        self.result_panel.show_result("passed", f"✔ {result.message}")
+        if result.passed:
+            self._show_success(was_done, corrected, badges)
+        else:
+            self._show_problem(result, badges)
+        self.query_one("#panels", VerticalScroll).scroll_end(animate=False)
+
+    def _show_problem(self, result: CheckResult, badges: list[str]) -> None:
+        if result.internal_error:
+            heading = "检查异常 · 不计入学习记录"
+        elif result.status == "blocked":
+            heading = "等待完成 · 尚未运行"
+        else:
+            heading = "再试一次 · 已记入错题本"
+        problem, _, advice = result.message.partition("\n")
+        message = Text(problem)
+        if advice:
+            message.append("\n建议  ", "bold #87bfff")
+            message.append(advice)
+        for badge in badges:
+            message.append(f"\n★  解锁成就 · {badge}", "bold #ffc474")
+        self.result_panel.show_result(result.status, heading, message)
+
+    def _show_success(self, was_done: bool, corrected: bool, badges: list[str]) -> None:
+        app = self._app_ref
+        stats = app.state.stats(app.manifest)
+        exercise = app.manifest.exercise(self.exercise_id)
+        done, total = app.state.topic_progress(app.manifest, exercise.topic)
+        heading = "再次通过" if was_done else "首次通过"
+        if corrected:
+            heading = "错题订正"
+        if done == total and not was_done:
+            heading = "课题通关"
+        if stats.completed == stats.total and not self._review_source:
+            heading = "全课通关"
+        message = Text()
+        message.append("✓ 全部检查通过", "bold #53dfc2")
+        message.append(
+            f"   课题 {done}/{total}   总进度 {stats.completed}/{stats.total}"
+        )
+        if corrected:
+            message.append("   已移出错题本", "#53dfc2")
+        if badges:
+            message.append("\n★ 解锁成就   " + "  ·  ".join(badges), "bold #ffc474")
+
         if self._review_source:
             index = self._review_ids.index(self.exercise_id)
             if index + 1 == len(self._review_ids):
-                self.result_panel.show_result(
-                    "passed", "✔ 本轮复习完成！F7 再选一组 · F8 继续课程"
+                message.append(
+                    "\n本轮复习完成！F7 再选一组  ·  F8 继续课程", "bold #87bfff"
                 )
-                return
-            target = self._review_ids[index + 1]
+            else:
+                self._next_id = self._review_ids[index + 1]
+        elif stats.completed == stats.total:
+            message.append(
+                f"\n恭喜毕业！累计学习 {stats.active_days} 天，最长连续打卡 {stats.best_streak} 天。"
+            )
+            message.append("\nF4 回顾课程  ·  F5 查看成就  ·  F7 复习", "bold #87bfff")
         else:
             next_ex = app.state.next_after(self.exercise_id, app.manifest)
             if next_ex is None or not app.state.is_unlocked(app.manifest, next_ex):
                 next_ex = app.state.first_pending(app.manifest)
-            if next_ex is None:
-                self.notify("所有题目已完成，恭喜毕业！")
-                return
-            target = next_ex.id
-        self._next_id = target
-        self._schedule_advance()
+            if next_ex is not None:
+                self._next_id = next_ex.id
+
+        if self._next_id:
+            target = app.manifest.exercise(self._next_id)
+            message.append("\n→ 下一题     ", "bold #87bfff")
+            message.append(target.title or target.id)
+        self.result_panel.show_result("passed", f"✓  {heading}", message)
+        if self._next_id:
+            self.result_panel.border_subtitle = "即将自动跳转 · F9 暂停"
+            self._schedule_advance()
 
     # ---- 快捷键动作 ----
 
