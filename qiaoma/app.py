@@ -1,9 +1,12 @@
 """敲码 TUI 应用入口。"""
+
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 from textual.app import App
+from textual.binding import Binding, BindingType
 
 from .core.manifest import load_manifest
 from .core.state import State
@@ -15,6 +18,9 @@ class QiaomaApp(App):
 
     TITLE = "敲码 qiaoma"
     SUB_TITLE = "在终端里手敲 Python"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("ctrl+q", "quit", "退出", priority=True, show=False)
+    ]
 
     CSS = """
     Screen {
@@ -22,8 +28,8 @@ class QiaomaApp(App):
     }
     #title-bar {
         dock: top;
-        height: 1;
-        background: $primary;
+        height: auto;
+        background: $boost;
         color: $text;
         padding: 0 1;
     }
@@ -36,17 +42,49 @@ class QiaomaApp(App):
     }
     """
 
-    def __init__(self, workspace: Path, start_with_picker: bool = False) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        start_with_picker: bool = False,
+        review_source: str | None = None,
+    ) -> None:
         super().__init__()
         self.workspace = Path(workspace)
         self.manifest = load_manifest(self.workspace)
         self.state = State.load(self.workspace)
         self._start_with_picker = start_with_picker
+        self._review_source = review_source
+
+    def refresh_state(self) -> State:
+        self.state = self.state.refreshed()
+        return self.state
 
     def on_mount(self) -> None:
-        start = self.state.resume_exercise(self.manifest)
-        if start is None:
-            self.exit(message="所有题目都已完成，恭喜毕业！")
-            return
-        screen = ExerciseScreen(self, start.id, open_picker=self._start_with_picker)
+        if self._review_source:
+            queue = self.state.review_exercises(self.manifest, self._review_source)
+            if not queue:
+                self.exit(message="本次没有可复习的题目。")
+                return
+            start = queue[0]
+        else:
+            start = self.state.resume_exercise(self.manifest)
+            if start is None and self._start_with_picker and self.manifest.exercises:
+                start = self.manifest.exercises[0]
+            if start is None:
+                self.exit(
+                    message="恭喜毕业！运行 qiaoma topics 回顾课程，或用 qiaoma review 复习。"
+                )
+                return
+        screen = ExerciseScreen(
+            self,
+            start.id,
+            open_picker=self._start_with_picker,
+            review_source=self._review_source,
+        )
         self.push_screen(screen)
+
+    async def action_quit(self) -> None:
+        for screen in self.screen_stack:
+            if isinstance(screen, ExerciseScreen):
+                screen.save_edits()
+        self.exit()

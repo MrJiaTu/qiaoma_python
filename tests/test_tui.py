@@ -1,4 +1,5 @@
 """TUI 冒烟测试：用 Textual Pilot 驱动真实界面。"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +27,7 @@ async def test_opens_first_pending_exercise(workspace: Path, fast_ui):
         screen = app.screen
         assert isinstance(screen, ExerciseScreen)
         assert screen.exercise_id == "variables01"
-        title = str(screen.query_one("#title-bar").content)
+        title = str(screen.query_one("#title-bar").render())
         assert "饭卡找零" in title
 
 
@@ -55,7 +56,7 @@ async def test_blocked_exercise_shows_marker_message(workspace: Path, fast_ui):
         await pilot.pause()
         await pilot.press("ctrl+s")
         await pilot.pause(0.5)
-        assert "我还没做完" in str(screen.result_panel.content)
+        assert "我还没做完" in str(screen.result_panel.render())
 
 
 async def test_f4_opens_topic_picker_and_esc_cancels(workspace: Path, fast_ui):
@@ -125,11 +126,11 @@ def make_two_topic_workspace(root: Path) -> Path:
         (ws / "exercises" / topic).mkdir(parents=True)
         (ws / "checks" / topic).mkdir(parents=True)
     (ws / "info.toml").write_text(
-        "[[topics]]\nid = \"a\"\nname = \"课题 A\"\ntrack = \"初级\"\n\n"
-        "[[topics]]\nid = \"b\"\nname = \"课题 B\"\ntrack = \"初级\"\n\n"
-        "[[exercises]]\nid = \"a01\"\ntopic = \"a\"\ntitle = \"A 的第一题\"\n\n"
-        "[[exercises]]\nid = \"b01\"\ntopic = \"b\"\ntitle = \"B 的第一题\"\n\n"
-        "[[exercises]]\nid = \"b02\"\ntopic = \"b\"\ntitle = \"B 的第二题\"\n",
+        '[[topics]]\nid = "a"\nname = "课题 A"\ntrack = "初级"\n\n'
+        '[[topics]]\nid = "b"\nname = "课题 B"\ntrack = "初级"\n\n'
+        '[[exercises]]\nid = "a01"\ntopic = "a"\ntitle = "A 的第一题"\n\n'
+        '[[exercises]]\nid = "b01"\ntopic = "b"\ntitle = "B 的第一题"\n\n'
+        '[[exercises]]\nid = "b02"\ntopic = "b"\ntitle = "B 的第二题"\n',
         encoding="utf-8",
     )
     for exercise_id, topic in (("a01", "a"), ("b01", "b"), ("b02", "b")):

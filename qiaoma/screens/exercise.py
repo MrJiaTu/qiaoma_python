@@ -1,20 +1,23 @@
-"""做题主界面：编辑器 + 判题结果 + 提示面板。"""
+"""做题主界面：编辑、判题、分级提示与复习。"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, ClassVar
 
+from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
-from textual.containers import Vertical
+from textual.binding import Binding, BindingType
+from textual.containers import VerticalScroll
 from textual.screen import Screen
 from textual.timer import Timer
 from textual.widgets import Footer, Static, TextArea
-from rich.text import Text
 
 from ..core.reset import reset_exercise
-from ..core.runner import run_check
+from ..core.runner import CheckResult, run_check
+from .learning import ReviewModal, StatsModal
 
-if TYPE_CHECKING:  # pragma: no cover
+if TYPE_CHECKING:
     from ..app import QiaomaApp
 
 CHECK_DEBOUNCE_SECONDS = 2.0
@@ -22,7 +25,7 @@ ADVANCE_DELAY_SECONDS = 1.2
 
 
 class TitleBar(Static):
-    """顶部标题栏：课题、题目标题与总进度。"""
+    """顶部标题栏：课题、题目标题与学习进度。"""
 
 
 class ResultPanel(Static):
@@ -31,8 +34,7 @@ class ResultPanel(Static):
     DEFAULT_CSS = """
     ResultPanel {
         height: auto;
-        min-height: 3;
-        padding: 1 2;
+        padding: 0 1;
         border: round $primary;
     }
     ResultPanel.passed { border: round $success; }
@@ -43,17 +45,16 @@ class ResultPanel(Static):
     def show_result(self, status: str, message: str) -> None:
         self.remove_class("passed", "failed", "blocked")
         self.add_class(status)
-        # 判题消息含学员代码输出，按纯文本渲染，避免被当作 Rich 标记解析
         self.update(Text(message))
 
 
 class HintPanel(Static):
-    """提示面板，F1 开关。"""
+    """按 F1 逐条展示题目的提示。"""
 
     DEFAULT_CSS = """
     HintPanel {
         height: auto;
-        padding: 1 2;
+        padding: 0 1;
         border: round $accent;
         display: none;
     }
@@ -61,49 +62,64 @@ class HintPanel(Static):
 
 
 class ExerciseScreen(Screen):
-    """单题界面：修复代码 → 自动判题 → 通过进入下一题。"""
+    """普通学习按课程前进；复习按所选清单前进，不改写续学位置。"""
 
-    BINDINGS = [
-        ("f1", "toggle_hint", "提示 F1"),
-        ("f2", "reset", "重置 F2"),
-        ("f3", "exercise_list", "题目 F3"),
-        ("f4", "topic_picker", "课题 F4"),
-        ("ctrl+s", "save_and_check", "检查 Ctrl+S"),
-        ("ctrl+q", "quit", "退出"),
-        ("escape", "quit", "退出"),
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("f1", "toggle_hint", "提示", priority=True),
+        Binding("f2", "reset", "重置", priority=True),
+        Binding("f3", "exercise_list", "题目", priority=True),
+        Binding("f4", "topic_picker", "地图", priority=True),
+        Binding("f5", "stats", "统计", priority=True),
+        Binding("f6", "favorite", "收藏", priority=True),
+        Binding("f7", "review", "复习", priority=True),
+        Binding("f8", "resume_course", "续学", show=False),
+        Binding("ctrl+s", "save_and_check", "检查", priority=True),
+        Binding("escape", "app.quit", "退出", priority=True),
     ]
 
     def __init__(
         self,
-        app_ref: "QiaomaApp",
+        app_ref: QiaomaApp,
         exercise_id: str,
         open_picker: bool = False,
+        review_source: str | None = None,
     ) -> None:
         super().__init__()
         self._app_ref = app_ref
         self.exercise_id = exercise_id
         self._open_picker = open_picker
-        self._debounce_timer: Optional[Timer] = None
-        self._advance_timer: Optional[Timer] = None
-
-    # ---- 布局 ----
+        self._review_source = review_source
+        self._review_ids: list[str] = []
+        self._hint_level = 0
+        self._revision = 0
+        self._dirty = False
+        self._debounce_timer: Timer | None = None
+        self._advance_timer: Timer | None = None
+        self._next_id: str | None = None
 
     def compose(self) -> ComposeResult:
         yield TitleBar(id="title-bar")
-        yield TextArea(language="python", id="editor")
-        with Vertical(id="panels"):
-            yield ResultPanel(id="result")
+        yield TextArea(
+            language="python",
+            show_line_numbers=True,
+            tab_behavior="indent",
+            id="editor",
+        )
+        with VerticalScroll(id="panels"):
             yield HintPanel(id="hints")
-        yield Footer()
+            yield ResultPanel(id="result")
+        footer = Footer()
+        footer.compact = True
+        footer.show_command_palette = False
+        yield footer
 
     def on_mount(self) -> None:
-        self.editor.focus()
-        self.load_exercise(self.exercise_id)
+        if self._review_source:
+            self._start_review((self._review_source, self.exercise_id))
+        else:
+            self.load_exercise(self.exercise_id)
         if self._open_picker:
-            self._open_picker = False
             self.call_after_refresh(self.action_topic_picker)
-
-    # ---- 属性快捷方式 ----
 
     @property
     def editor(self) -> TextArea:
@@ -117,136 +133,239 @@ class ExerciseScreen(Screen):
     def hint_panel(self) -> HintPanel:
         return self.query_one("#hints", HintPanel)
 
-    # ---- 题目加载 ----
+    def on_screen_resume(self) -> None:
+        self._schedule_advance()
 
-    def load_exercise(self, exercise_id: str) -> None:
-        app = self._app_ref
-        exercise = app.manifest.exercise(exercise_id)
-        # 先停掉待执行的计时器：即使这次切换被拒绝，也不该让上一题
-        # 遗留的自动跳转在一秒后把界面带走。
+    def _schedule_advance(self) -> None:
+        if (
+            self.app.screen is self
+            and self._next_id is not None
+            and self._advance_timer is None
+        ):
+            self._advance_timer = self.set_timer(ADVANCE_DELAY_SECONDS, self._advance)
+
+    def _advance(self) -> None:
+        self._advance_timer = None
+        if self.app.screen is self and self._next_id is not None:
+            self.load_exercise(self._next_id, reviewing=bool(self._review_source))
+
+    def _cancel_advance(self) -> None:
+        self._next_id = None
         if self._advance_timer is not None:
             self._advance_timer.stop()
             self._advance_timer = None
+
+    def _cancel_pending(self) -> None:
+        self._revision += 1
+        self._cancel_advance()
         if self._debounce_timer is not None:
             self._debounce_timer.stop()
             self._debounce_timer = None
+
+    def load_exercise(self, exercise_id: str, *, reviewing: bool = False) -> None:
+        app = self._app_ref
+        exercise = app.manifest.exercise(exercise_id)
+        app.refresh_state()
         message = app.state.lock_message(app.manifest, exercise)
         if message is not None:
-            # 锁定题：不切题、不写 current_id、不碰编辑器
+            self._cancel_advance()
             self.notify(message, severity="error")
             return
+
+        self._cancel_pending()
+        self.save_edits()
         self.exercise_id = exercise_id
-        app.state.set_current(exercise_id)
-        app.state.save()
+        if not reviewing:
+            self._review_source = None
+            self._review_ids = []
+            app.state.set_current(exercise_id)
+            app.state.save()
 
         source = exercise.path(app.workspace).read_text(encoding="utf-8")
-        self.editor.load_text(source)
+        # 打开、切题、重置都不应执行学员代码或增加打卡次数。
+        with self.editor.prevent(TextArea.Changed):
+            self.editor.load_text(source)
         self.editor.focus()
+        self._update_title()
+        self.result_panel.show_result(
+            "ready",
+            "修复代码后删除「我还没做完」标记行 · 停顿 2 秒自动检查 · Ctrl+S 立即检查",
+        )
+        self._hint_level = 0
+        self.hint_panel.display = False
+        self.hint_panel.update("")
 
+    def _update_title(self) -> None:
+        app = self._app_ref
+        exercise = app.manifest.exercise(self.exercise_id)
         topic = next(t for t in app.manifest.topics if t.id == exercise.topic)
         done, total = app.state.topic_progress(app.manifest, topic.id)
-        all_done = sum(1 for e in app.manifest.exercises if app.state.is_done(e.id))
-        self.query_one("#title-bar", TitleBar).update(
-            f"[bold]{topic.track} · {topic.name}[/bold]  "
-            f"[b]{exercise.id} {exercise.title}[/b]  "
-            f"课题 {done}/{total} · 总进度 {all_done}/{len(app.manifest.exercises)}"
-        )
-        self.result_panel.show_result(
-            "blocked", "修复代码、删除未完成标记行，检查会自动重跑（Ctrl+S 立即检查）。"
-        )
-        self._update_hints()
-
-    def _update_hints(self) -> None:
-        exercise = self._app_ref.manifest.exercise(self.exercise_id)
-        if exercise.hints:
-            lines = "\n".join(
-                f"[dim]提示 {i}:[/dim] {hint}" for i, hint in enumerate(exercise.hints, 1)
+        stats = app.state.stats(app.manifest)
+        title = Text(f"{topic.track} · {topic.name}   ", style="bold")
+        title.append(f"{exercise.id}  {exercise.title}", "cyan")
+        if exercise.id in app.state.favorites:
+            title.append("  ★", "yellow")
+        if exercise.id in app.state.mistakes:
+            title.append("  错题", "red")
+        title.append("\n")
+        if self._review_source:
+            name = ReviewModal.SOURCES[self._review_source]
+            index = self._review_ids.index(exercise.id) + 1
+            title.append(
+                f"{name}复习 {index}/{len(self._review_ids)}   F8 续学   ", "yellow"
             )
         else:
-            lines = "这道题没有提示，直接看报错信息找线索吧。"
-        self.hint_panel.update(lines)
+            title.append(f"课题 {done}/{total}   ", "dim")
+        title.append(
+            f"总进度 {stats.completed}/{stats.total}   连续打卡 {stats.streak} 天",
+            "dim",
+        )
+        self.query_one("#title-bar", TitleBar).update(title)
 
     # ---- 判题 ----
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
-        """编辑停顿后自动保存并判题。"""
-        if self._debounce_timer is not None:
-            self._debounce_timer.stop()
-        self._debounce_timer = self.set_timer(CHECK_DEBOUNCE_SECONDS, self._auto_check)
-
-    def _auto_check(self) -> None:
-        self.save_current_file()
-        self._launch_check()
+        self._cancel_pending()
+        self._dirty = True
+        self._debounce_timer = self.set_timer(
+            CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
+        )
 
     def action_save_and_check(self) -> None:
-        self.save_current_file()
-        self._launch_check()
+        self._cancel_pending()
+        self.save_edits()
+        self.result_panel.show_result("blocked", "正在检查……")
+        self._run_check_worker(self.exercise_id, self._revision)
 
-    def save_current_file(self) -> None:
+    def save_edits(self) -> None:
+        if not self._dirty:
+            return
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
         exercise.path(app.workspace).write_text(self.editor.text, encoding="utf-8")
-
-    def _launch_check(self) -> None:
-        self.result_panel.show_result("blocked", "正在检查……")
-        self._run_check_worker(self.exercise_id)
+        self._dirty = False
 
     @work(thread=True, exclusive=True, group="check")
-    def _run_check_worker(self, exercise_id: str) -> None:
+    def _run_check_worker(self, exercise_id: str, revision: int) -> None:
         app = self._app_ref
         result = run_check(app.workspace, app.manifest.exercise(exercise_id))
-        self.app.call_from_thread(self._apply_result, exercise_id, result)
+        self.app.call_from_thread(self._apply_result, revision, result)
 
-    def _apply_result(self, exercise_id: str, result) -> None:
-        if exercise_id != self.exercise_id:
-            return  # 已切换到别的题，丢弃过期结果
+    def _apply_result(self, revision: int, result: CheckResult) -> None:
+        # 同一题重新编辑或切走再回来时，旧的判题结果也已失效。
+        if revision != self._revision:
+            return
         app = self._app_ref
-        if result.status == "passed":
-            app.state.mark_done(exercise_id)
+        if result.counts_as_attempt:
+            app.refresh_state()
+            before = app.state.stats(app.manifest).achievements
+            app.state.record_result(self.exercise_id, result.status)
             app.state.save()
-            self.result_panel.show_result("passed", f"✔ {result.message}")
-            # 优先按课程顺序进下一题（同一课题内即本课题下一题）；
-            # 若它仍被锁（进度数据有空洞），回退到队列首道可访问题。
-            next_ex = app.state.next_after(exercise_id, app.manifest)
+            self._update_title()
+            for name in app.state.stats(app.manifest).achievements:
+                if name not in before:
+                    self.notify(f"解锁成就 · {name}")
+
+        if not result.passed:
+            self.result_panel.show_result(result.status, result.message)
+            return
+        self.result_panel.show_result("passed", f"✔ {result.message}")
+        if self._review_source:
+            index = self._review_ids.index(self.exercise_id)
+            if index + 1 == len(self._review_ids):
+                self.result_panel.show_result(
+                    "passed", "✔ 本轮复习完成！F7 再选一组 · F8 继续课程"
+                )
+                return
+            target = self._review_ids[index + 1]
+        else:
+            next_ex = app.state.next_after(self.exercise_id, app.manifest)
             if next_ex is None or not app.state.is_unlocked(app.manifest, next_ex):
                 next_ex = app.state.first_pending(app.manifest)
             if next_ex is None:
-                self.notify("全部 280 道题已完成，恭喜毕业！", severity="information")
-            else:
-                self.notify(f"通过！{ADVANCE_DELAY_SECONDS:.0f} 秒后进入下一题……")
-                self._advance_timer = self.set_timer(
-                    ADVANCE_DELAY_SECONDS, lambda: self.load_exercise(next_ex.id)
-                )
-        else:
-            self.result_panel.show_result(result.status, result.message)
+                self.notify("所有题目已完成，恭喜毕业！")
+                return
+            target = next_ex.id
+        self._next_id = target
+        self._schedule_advance()
 
     # ---- 快捷键动作 ----
 
     def action_toggle_hint(self) -> None:
-        panel = self.hint_panel
-        panel.display = not panel.display
+        hints = self._app_ref.manifest.exercise(self.exercise_id).hints
+        if not hints:
+            self.notify("这道题没有提示。")
+            return
+        self._hint_level = (self._hint_level + 1) % (len(hints) + 1)
+        self.hint_panel.display = self._hint_level > 0
+        if self._hint_level:
+            action = "下一条" if self._hint_level < len(hints) else "收起"
+            self.hint_panel.border_title = (
+                f"提示 {self._hint_level}/{len(hints)} · F1 {action}"
+            )
+            self.hint_panel.update(Text(hints[self._hint_level - 1]))
+            self.query_one("#panels", VerticalScroll).scroll_home(animate=False)
 
     def action_reset(self) -> None:
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
         reset_exercise(app.workspace, exercise)
-        self.load_exercise(self.exercise_id)
+        self._dirty = False
+        self.load_exercise(self.exercise_id, reviewing=bool(self._review_source))
         self.notify("已重置为原始题目。")
+
+    def action_favorite(self) -> None:
+        state = self._app_ref.refresh_state()
+        added = state.toggle_favorite(self.exercise_id)
+        state.save()
+        self._update_title()
+        self.notify("已收藏 · F7 查看收藏夹" if added else "已取消收藏")
+
+    def action_stats(self) -> None:
+        self._app_ref.refresh_state()
+        self.app.push_screen(StatsModal(self._app_ref))
+
+    def action_review(self) -> None:
+        self._app_ref.refresh_state()
+        self.app.push_screen(ReviewModal(self._app_ref), self._start_review)
+
+    def _start_review(self, choice: tuple[str, str] | None) -> None:
+        if not choice:
+            return
+        source, exercise_id = choice
+        app = self._app_ref
+        ids = [
+            ex.id for ex in app.refresh_state().review_exercises(app.manifest, source)
+        ]
+        if exercise_id not in ids:
+            self.notify("这道题已不在复习列表中。")
+            return
+        # 固定本轮顺序，避免通过后从错题本移出导致跳题。
+        self._review_source = source
+        self._review_ids = ids[ids.index(exercise_id) :]
+        self.load_exercise(exercise_id, reviewing=True)
+
+    def action_resume_course(self) -> None:
+        app = self._app_ref
+        app.refresh_state()
+        target = app.state.resume_exercise(app.manifest)
+        if target is not None:
+            self.load_exercise(target.id)
+        else:
+            self.action_topic_picker()
+
+    def _on_picked(self, exercise_id: str | None) -> None:
+        if exercise_id:
+            self.load_exercise(exercise_id)
 
     def action_exercise_list(self) -> None:
         from .exlist import ExerciseListModal
 
-        def on_picked(exercise_id: Optional[str]) -> None:
-            if exercise_id:
-                self.load_exercise(exercise_id)
-
-        self.app.push_screen(ExerciseListModal(self._app_ref), on_picked)
+        self._app_ref.refresh_state()
+        self.app.push_screen(ExerciseListModal(self._app_ref), self._on_picked)
 
     def action_topic_picker(self) -> None:
         from .picker import TopicPickerScreen
 
-        def on_picked(exercise_id: Optional[str]) -> None:
-            if exercise_id:
-                self.load_exercise(exercise_id)
-
-        self.app.push_screen(TopicPickerScreen(self._app_ref), on_picked)
+        self._app_ref.refresh_state()
+        self.app.push_screen(TopicPickerScreen(self._app_ref), self._on_picked)

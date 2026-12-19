@@ -4,13 +4,17 @@
 
     qiaoma                     # 打开做题界面
     qiaoma init --path <dir>   # 创建学习工作区
-    qiaoma topics              # 打开课题选择器
+    qiaoma topics              # 打开课程地图
+    qiaoma stats               # 查看打卡与成就
+    qiaoma favorite variables01  # 收藏或取消收藏
+    qiaoma review --start      # 复习错题
     qiaoma list                # 查看各课题进度
     qiaoma next                # 查看下一道可做的题
     qiaoma hint variables01    # 打印某题提示
     qiaoma run variables01     # 运行某题检查
     qiaoma reset variables01 --yes   # 重置某题
 """
+
 from __future__ import annotations
 
 import argparse
@@ -22,7 +26,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
-from .core.manifest import load_manifest
+from .core.manifest import Exercise, load_manifest
 from .core.reset import reset_exercise
 from .core.runner import run_check
 from .core.state import State
@@ -60,7 +64,9 @@ def _cmd_list(args: argparse.Namespace) -> None:
     table.add_column("状态")
     for topic in manifest.topics:
         done, total = state.topic_progress(manifest, topic.id)
-        status = "[green]已完成[/green]" if done == total else "进行中" if done else "未开始"
+        status = (
+            "[green]已完成[/green]" if done == total else "进行中" if done else "未开始"
+        )
         table.add_row(topic.track, topic.name, f"{done}/{total}", status)
     done_all = sum(1 for e in manifest.exercises if state.is_done(e.id))
     console.print(table)
@@ -78,66 +84,104 @@ def _cmd_next(args: argparse.Namespace) -> None:
     console.print(f"检查：qiaoma run {exercise.id}", markup=False)
 
 
-def _cmd_hint(args: argparse.Namespace) -> None:
-    """打印某题的提示；未解锁的题不给任何提示内容。"""
+def _cmd_stats(args: argparse.Namespace) -> None:
+    from .widgets.stats import format_stats
+
+    workspace = _require_workspace(args.workspace)
+    stats = State.load(workspace).stats(load_manifest(workspace))
+    console.print(format_stats(stats))
+
+
+def _cmd_review(args: argparse.Namespace) -> None:
+    workspace = _require_workspace(args.workspace)
+    state = State.load(workspace)
+    exercises = state.review_exercises(load_manifest(workspace), args.source)
+    mistakes = args.source == "mistakes"
+    if not exercises:
+        console.print(
+            "错题本是空的。"
+            if mistakes
+            else "收藏夹是空的。用 qiaoma favorite 题号 收藏。"
+        )
+        return
+    if args.start:
+        from .app import QiaomaApp
+
+        QiaomaApp(workspace, review_source=args.source).run()
+        return
+
+    title = "错题本" if mistakes else "收藏夹"
+    console.print(f"[bold]{title} · {len(exercises)} 题[/bold]")
+    for exercise in exercises:
+        console.print(Text(f"{exercise.id}  {exercise.title}"))
+    console.print(f"开始复习：qiaoma review {args.source} --start")
+
+
+def _require_exercise(args: argparse.Namespace) -> tuple[Path, State, Exercise]:
+    """各单题命令共用同一套题号和解锁检查。"""
     workspace = _require_workspace(args.workspace)
     manifest = load_manifest(workspace)
     try:
         exercise = manifest.exercise(args.exercise)
     except KeyError as error:
-        console.print(f"[red]{error}[/red]")
-        raise SystemExit(1)
+        console.print(Text(str(error), style="red"))
+        raise SystemExit(1) from error
     state = State.load(workspace)
     message = state.lock_message(manifest, exercise)
     if message is not None:
-        console.print(f"[red]{message}[/red]")
+        console.print(Text(message, style="red"))
         raise SystemExit(1)
-    console.print(f"[bold]{exercise.id} {exercise.title}[/bold]")
-    if not exercise.hints:
+    return workspace, state, exercise
+
+
+def _cmd_favorite(args: argparse.Namespace) -> None:
+    _, state, exercise = _require_exercise(args)
+    added = state.toggle_favorite(exercise.id)
+    state.save()
+    action = "已收藏" if added else "已取消收藏"
+    console.print(Text(f"{action}：{exercise.id} {exercise.title}"))
+
+
+def _cmd_hint(args: argparse.Namespace) -> None:
+    _, _, exercise = _require_exercise(args)
+    console.print(Text(f"{exercise.id} {exercise.title}", style="bold"))
+    count = len(exercise.hints)
+    if not count:
         console.print("这道题没有提示。")
-    for i, hint in enumerate(exercise.hints, 1):
-        line = Text()
-        line.append(f"提示 {i}: ", style="dim")
-        line.append(hint)
+        return
+    level = count if args.all else args.level
+    if not 1 <= level <= count:
+        console.print(f"提示级别应在 1 到 {count} 之间。")
+        raise SystemExit(1)
+    for i, hint in enumerate(exercise.hints[:level], 1):
+        line = Text(f"提示 {i}: ", style="dim")
+        line.append(hint, style="not dim")
         console.print(line)
+    if level < count:
+        console.print(
+            f"下一条：qiaoma hint {exercise.id} --level {level + 1}", markup=False
+        )
 
 
 def _cmd_run(args: argparse.Namespace) -> None:
-    workspace = _require_workspace(args.workspace)
-    manifest = load_manifest(workspace)
-    try:
-        exercise = manifest.exercise(args.exercise)
-    except KeyError as error:
-        console.print(f"[red]{error}[/red]")
-        raise SystemExit(1)
-    state = State.load(workspace)
-    message = state.lock_message(manifest, exercise)
-    if message is not None:
-        console.print(f"[red]{message}[/red]")
-        raise SystemExit(1)
+    workspace, _, exercise = _require_exercise(args)
     result = run_check(workspace, exercise)
-    if result.passed and not state.is_done(exercise.id):
-        state.mark_done(exercise.id)
+    if result.counts_as_attempt:
+        state = State.load(workspace)
+        state.record_result(exercise.id, result.status)
         state.save()
     styles = {"passed": "green", "failed": "red", "blocked": "yellow"}
     # 判题消息含学员代码输出，按纯文本渲染
     console.print(Text(result.message, style=styles[result.status]))
+    if result.counts_as_attempt and not result.passed:
+        console.print(
+            f"已记入错题本 · 查看提示：qiaoma hint {exercise.id}", markup=False
+        )
     raise SystemExit(0 if result.passed else 1)
 
 
 def _cmd_reset(args: argparse.Namespace) -> None:
-    workspace = _require_workspace(args.workspace)
-    manifest = load_manifest(workspace)
-    try:
-        exercise = manifest.exercise(args.exercise)
-    except KeyError as error:
-        console.print(f"[red]{error}[/red]")
-        raise SystemExit(1)
-    state = State.load(workspace)
-    message = state.lock_message(manifest, exercise)
-    if message is not None:
-        console.print(f"[red]{message}[/red]")
-        raise SystemExit(1)
+    workspace, _, exercise = _require_exercise(args)
     if not args.yes:
         answer = input(f"确定重置 {exercise.id}（当前修改会丢失）？[y/N] ")
         if answer.strip().lower() not in ("y", "yes"):
@@ -159,17 +203,21 @@ def build_parser() -> argparse.ArgumentParser:
         prog="qiaoma",
         description="敲码：在终端里手敲 Python 代码学习",
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
+    )
     parser.add_argument(
         "--workspace", "-w", default=None, help="指定工作区目录（默认自动探测）"
     )
     sub = parser.add_subparsers(dest="command")
 
     p_init = sub.add_parser("init", help="创建学习工作区")
-    p_init.add_argument("--path", required=True, help="工作区目录，例如 ~/qiaoma-workspace")
+    p_init.add_argument(
+        "--path", required=True, help="工作区目录，例如 ~/qiaoma-workspace"
+    )
     p_init.set_defaults(func=_cmd_init)
 
-    p_topics = sub.add_parser("topics", help="打开课题选择器")
+    p_topics = sub.add_parser("topics", help="打开交互式课程地图")
     p_topics.set_defaults(func=lambda a: _cmd_tui(a, picker=True))
 
     p_list = sub.add_parser("list", help="查看学习进度")
@@ -178,8 +226,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_next = sub.add_parser("next", help="查看下一道可做的题目和文件路径")
     p_next.set_defaults(func=_cmd_next)
 
+    p_stats = sub.add_parser("stats", help="查看学习统计、连续打卡和成就")
+    p_stats.set_defaults(func=_cmd_stats)
+
+    p_favorite = sub.add_parser("favorite", help="收藏或取消收藏一道题")
+    p_favorite.add_argument("exercise", help="题目编号，例如 variables01")
+    p_favorite.set_defaults(func=_cmd_favorite)
+
+    p_review = sub.add_parser("review", help="查看或复习错题和收藏")
+    p_review.add_argument(
+        "source",
+        choices=["mistakes", "favorites"],
+        nargs="?",
+        default="mistakes",
+        help="mistakes 错题本（默认），favorites 收藏夹",
+    )
+    p_review.add_argument("--start", action="store_true", help="在终端中开始复习")
+    p_review.set_defaults(func=_cmd_review)
+
     p_hint = sub.add_parser("hint", help="打印某题的提示")
     p_hint.add_argument("exercise", help="题目编号，例如 variables01")
+    hints = p_hint.add_mutually_exclusive_group()
+    hints.add_argument("--level", type=int, default=1, help="显示前几条提示，默认 1")
+    hints.add_argument("--all", action="store_true", help="显示所有提示")
     p_hint.set_defaults(func=_cmd_hint)
 
     p_run = sub.add_parser("run", help="运行某题的检查")

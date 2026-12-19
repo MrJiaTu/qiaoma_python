@@ -1,66 +1,130 @@
-"""课题选择器：选中课题后先看该课题的题目列表。"""
+"""课程地图：按轨道跳转，预览课题，进入课题的题目列表。"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, ClassVar
 
+from rich.text import Text
 from textual.app import ComposeResult
+from textual.binding import BindingType
 from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView
 
-from .exlist import ExerciseListModal
+from .exlist import CoursePanel, ExerciseListModal
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..app import QiaomaApp
+    from ..core.manifest import Topic
 
 
 class TopicItem(ListItem):
-    def __init__(self, topic_id: str, label: str) -> None:
-        super().__init__(Label(label))
-        self.topic_id = topic_id
-
-
-class TopicPickerScreen(ModalScreen[Optional[str]]):
-    """课题选择器。
-
-    注意 dismiss 结果的语义：返回的是 **exercise_id**，不是 topic_id。
-    选中课题后先 push 该课题的题目子列表，子列表选定才 dismiss。
+    DEFAULT_CSS = """
+    TopicItem { layout: horizontal; }
+    TopicItem .name { width: 1fr; }
     """
+
+    def __init__(self, topic: Topic, done: int, total: int, current: bool) -> None:
+        self.topic_id = topic.id
+        mark = "▶" if current else "·"
+        if total and done == total:
+            mark = "✔"
+        name = Text(
+            f"{mark} {topic.track}  {topic.name}", style="bold" if current else ""
+        )
+        filled = 10 * done // total if total else 0
+        meter = Text("  ")
+        meter.append("━" * filled, style="bold green")
+        meter.append("─" * (10 - filled), style="dim")
+        super().__init__(
+            Label(name, classes="name"),
+            Label(f" {done}/{total}"),
+            Label(meter, classes="meter"),
+        )
+
+
+class TopicPickerScreen(ModalScreen[str | None]):
+    """按回车先进入子列表，子列表选定后返回 exercise_id。"""
 
     DEFAULT_CSS = """
-    TopicPickerScreen {
-        align: center middle;
-    }
-    TopicPickerScreen > ListView {
-        width: 76;
-        height: 80%;
-        border: round $accent;
-        background: $surface;
-        padding: 1 2;
-    }
+    TopicPickerScreen { align: center middle; }
+    TopicPickerScreen #tracks { text-align: center; }
+    TopicPickerScreen CoursePanel.narrow #tracks { width: 30; max-width: 100%; }
+    TopicPickerScreen CoursePanel.narrow .meter { display: none; }
+    TopicPickerScreen CoursePanel.narrow #preview { height: 2; }
+    TopicPickerScreen #preview { color: $text-muted; }
     """
 
-    BINDINGS = [("escape", "cancel", "返回")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        ("left", "track(-1)", "上一轨道"),
+        ("right", "track(1)", "下一轨道"),
+        ("escape", "cancel", "返回"),
+    ]
 
-    def __init__(self, app_ref: "QiaomaApp") -> None:
+    def __init__(self, app_ref: QiaomaApp) -> None:
         super().__init__()
         self._app_ref = app_ref
+        self._track_progress: dict[str, tuple[int, int]] = {}
 
     def compose(self) -> ComposeResult:
         app = self._app_ref
         items = []
-        for topic in app.manifest.topics:
+        self._track_progress.clear()
+        current_topic = next(
+            (
+                ex.topic
+                for ex in app.manifest.exercises
+                if ex.id == app.state.current_id
+            ),
+            None,
+        )
+        start = 0
+        for index, topic in enumerate(app.manifest.topics):
             done, total = app.state.topic_progress(app.manifest, topic.id)
-            mark = "✔" if done == total and total else " "
-            items.append(
-                TopicItem(
-                    topic.id,
-                    f"{mark} [{topic.track}] {topic.name}  ({done}/{total})",
-                )
+            track_done, track_total = self._track_progress.get(topic.track, (0, 0))
+            self._track_progress[topic.track] = (track_done + done, track_total + total)
+            if topic.id == current_topic:
+                start = index
+            items.append(TopicItem(topic, done, total, topic.id == current_topic))
+
+        completed = sum(done for done, _ in self._track_progress.values())
+        with CoursePanel() as panel:
+            panel.border_title = (
+                f"课程地图 · 已完成 {completed}/{len(app.manifest.exercises)} 题"
             )
-        yield ListView(*items)
+            yield Label(id="tracks")
+            yield ListView(*items, initial_index=start)
+            yield Label(id="preview")
+            yield Label("←→ 轨道  ↑↓ 课题  Enter 选题  Esc 返回", classes="guide")
 
     def on_mount(self) -> None:
         self.query_one(ListView).focus()
+
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        index = event.list_view.index
+        if index is None:
+            return
+        topic = self._app_ref.manifest.topics[index]
+        tracks = Text()
+        for track, (done, total) in self._track_progress.items():
+            if tracks:
+                tracks.append(" ")
+            style = "reverse cyan" if track == topic.track else "dim"
+            tracks.append(f" {track} {done}/{total} ", style=style)
+        self.query_one("#tracks", Label).update(tracks)
+        self.query_one("#preview", Label).update(Text(topic.description))
+
+    def action_track(self, step: int) -> None:
+        """沿清单中轨道首次出现的顺序循环，跳到目标轨道的首门课。"""
+        listing = self.query_one(ListView)
+        tracks = list(self._track_progress)
+        if listing.index is None or len(tracks) < 2:
+            return
+        topics = self._app_ref.manifest.topics
+        current = tracks.index(topics[listing.index].track)
+        target = tracks[(current + step) % len(tracks)]
+        listing.index = next(
+            i for i, topic in enumerate(topics) if topic.track == target
+        )
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if not isinstance(event.item, TopicItem):
@@ -70,7 +134,7 @@ class TopicPickerScreen(ModalScreen[Optional[str]]):
             self._on_exercise_chosen,
         )
 
-    def _on_exercise_chosen(self, exercise_id: Optional[str]) -> None:
+    def _on_exercise_chosen(self, exercise_id: str | None) -> None:
         if exercise_id is not None:
             self.dismiss(exercise_id)
         # None = 子列表按了 Esc，留在课题列表让用户换一门

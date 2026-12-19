@@ -3,17 +3,21 @@
 题目文件中若仍存在「我还没做完」标记，判为 blocked；
 否则在同一命名空间先后执行题目与检查，断言全部通过为 passed。
 """
+
 from __future__ import annotations
 
-import os
+import json
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .manifest import Exercise
+if TYPE_CHECKING:
+    from .manifest import Exercise
 
 NOT_DONE_MARKER = "我还没做完"
+_RESULT_PREFIX = "\nQIAOMA_RESULT:"
 
 
 def _has_not_done_marker(source: str) -> bool:
@@ -24,32 +28,6 @@ def _has_not_done_marker(source: str) -> bool:
             return True
     return False
 
-# 子进程驱动脚本：依次执行题目与检查，用退出码区分结果
-_DRIVER_SOURCE = '''
-import sys
-import traceback
-
-exercise_path, check_path = sys.argv[1], sys.argv[2]
-namespace = {"__name__": "__qiaoma__"}
-
-
-def run(path):
-    with open(path, encoding="utf-8") as f:
-        code = f.read()
-    exec(compile(code, path, "exec"), namespace)
-
-
-try:
-    run(exercise_path)
-    run(check_path)
-except AssertionError as error:
-    print(str(error) or "断言失败", file=sys.stderr)
-    sys.exit(2)
-except Exception:
-    traceback.print_exc()
-    sys.exit(3)
-'''
-
 
 @dataclass(frozen=True)
 class CheckResult:
@@ -57,10 +35,87 @@ class CheckResult:
 
     status: str
     message: str
+    internal_error: bool = False
 
     @property
     def passed(self) -> bool:
         return self.status == "passed"
+
+    @property
+    def counts_as_attempt(self) -> bool:
+        return self.status in {"passed", "failed"} and not self.internal_error
+
+
+_TIPS = {
+    IndentationError: "检查缩进。每层用 4 个空格，同一层的代码左侧要对齐。",
+    SyntaxError: "检查这一行和上一行的括号、引号是否成对，行尾是否缺少冒号。",
+    NameError: "核对变量名、函数名的拼写和大小写，先定义再使用。",
+    TypeError: "检查运算两边的类型，以及函数参数的个数和类型。",
+    ValueError: "检查传入的值是否符合要求，尤其是字符串转数字时的格式。",
+    ZeroDivisionError: "除数不能为零。在做除法或取余前先判断除数。",
+    IndexError: "检查下标。长度为 n 的序列，非负下标从 0 到 n-1。",
+    KeyError: "字典里没有这个键。检查键名，或先用 in 判断它是否存在。",
+    AttributeError: "检查对象的类型和属性名，确认该对象有这个属性或方法。",
+    RecursionError: "检查递归的停止条件，每次调用都要更接近它。",
+    SystemExit: "程序提前退出了。去掉 exit()，让检查能继续执行。",
+}
+
+
+def _feedback(error: BaseException, exercise_path: str) -> str:
+    """定位最内层的学员代码，不展示检查文件的源码、行号或调用栈。"""
+    line = None
+    tb = error.__traceback__
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == exercise_path:
+            line = tb.tb_lineno
+        tb = tb.tb_next
+    if isinstance(error, SyntaxError) and error.filename == exercise_path:
+        line = error.lineno
+
+    where = f"第 {line} 行 · " if line else ""
+    detail = error.msg if isinstance(error, SyntaxError) else str(error)
+    detail = " ".join(detail.split())
+    if len(detail) > 160:
+        detail = detail[:160] + "…"
+    if isinstance(error, AssertionError):
+        advice = detail or "结果与题目要求不符，试着用题目示例核对返回值和边界条件。"
+        return f"{where}检查未通过：{advice}"
+
+    message = f"{where}{type(error).__name__}"
+    if detail:
+        message += f"：{detail}"
+    for kind, tip in _TIPS.items():
+        if isinstance(error, kind):
+            return f"{message}\n{tip}"
+    return f"{message}\n对照题目要求，检查出错时的输入和变量值。"
+
+
+def _execute(exercise_path: str, check_path: str) -> CheckResult:
+    """只在隔离的子进程里运行，学员代码和检查共享命名空间。"""
+    namespace = {"__name__": "__qiaoma__"}
+    for path in (exercise_path, check_path):
+        try:
+            source = Path(path).read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return CheckResult(
+                "failed", "判题出错：无法读取题目或检查文件。", internal_error=True
+            )
+        try:
+            # 不让运行器的 future annotations 改变学员代码（例如 dataclass）的语义。
+            code = compile(source, path, "exec", dont_inherit=True)
+        except SyntaxError as error:
+            if path == check_path:
+                return CheckResult(
+                    "failed", "判题出错：无法解析检查文件。", internal_error=True
+                )
+            return CheckResult("failed", _feedback(error, exercise_path))
+        try:
+            # 判题需要在同一子进程中依次运行本地练习和检查。只使用可信工作区。
+            exec(code, namespace)  # noqa: S102
+        # 学员代码可以抛出自定义异常，统一转成判题反馈。
+        except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
+            return CheckResult("failed", _feedback(error, exercise_path))
+    return CheckResult("passed", "全部检查通过！")
 
 
 def run_check(
@@ -71,8 +126,8 @@ def run_check(
     """运行一道题的隐藏检查，永不抛异常，统一返回 CheckResult。"""
     try:
         return _run_check(workspace, exercise, timeout)
-    except Exception as error:  # 题目/检查文件缺失等意外也兜住
-        return CheckResult("failed", f"判题出错：{error}")
+    except Exception as error:  # noqa: BLE001  判题入口统一返回内部错误
+        return CheckResult("failed", f"判题出错：{error}", internal_error=True)
 
 
 def _run_check(
@@ -80,6 +135,7 @@ def _run_check(
     exercise: Exercise,
     timeout: float,
 ) -> CheckResult:
+    workspace = workspace.resolve()
     source = exercise.path(workspace).read_text(encoding="utf-8")
     if _has_not_done_marker(source):
         return CheckResult(
@@ -87,7 +143,6 @@ def _run_check(
             "这道题还带着「我还没做完」标记：先修复代码，再删除标记所在行。",
         )
 
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
     try:
         proc = subprocess.run(
             [
@@ -95,27 +150,34 @@ def _run_check(
                 "-I",
                 "-X",
                 "utf8",  # 强制 UTF-8 模式：中文报错信息在 Windows 下不被 GBK 弄花
-                "-c",
-                _DRIVER_SOURCE,
+                __file__,
                 str(exercise.path(workspace)),
                 str(exercise.check_path(workspace)),
             ],
-            capture_output=True,
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
             cwd=str(workspace),
-            env=env,
         )
     except subprocess.TimeoutExpired:
         return CheckResult(
-            "failed", f"执行超时（超过 {timeout:.0f} 秒），请检查代码里是否有死循环。"
+            "failed",
+            f"执行超时（超过 {timeout:g} 秒），请检查循环能否结束，递归是否有停止条件。",
         )
 
-    if proc.returncode == 0:
-        return CheckResult("passed", "全部检查通过！")
-    detail = (proc.stderr or proc.stdout or "").strip()
-    if proc.returncode == 2:
-        return CheckResult("failed", f"检查未通过：{detail}" if detail else "检查未通过")
-    return CheckResult("failed", f"运行时错误：\n{detail}" if detail else "运行时错误")
+    # 学员代码可能直接退出；退出码为 0 也必须收到完整判题结果才能算通过。
+    _, marker, payload = proc.stderr.rpartition(_RESULT_PREFIX)
+    if proc.returncode or not marker:
+        return CheckResult(
+            "failed", "程序提前退出，检查未完成。请移除提前退出程序的语句。"
+        )
+    return CheckResult(**json.loads(payload.splitlines()[0]))
+
+
+if __name__ == "__main__":
+    result = _execute(sys.argv[1], sys.argv[2])
+    print(_RESULT_PREFIX + json.dumps(asdict(result)), file=sys.__stderr__)
