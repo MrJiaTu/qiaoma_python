@@ -1,2 +1,11 @@
-assert total == 45, f"三件商品合计 45，而不是 {total}"
-assert checkout(10) == 10
+_check_cases(
+    "total",
+    [
+        ("三件商品", None, 45),
+        ("单件商品", (10,), 10),
+        ("四件商品", (7, 9, 3.5, 2), 21.5),
+        ("空购物车", (), 0),
+    ],
+    "checkout 要能接收任意件数的商品，并把所有传入价格相加后返回。",
+    function="checkout",
+)

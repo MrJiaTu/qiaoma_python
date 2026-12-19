@@ -9,9 +9,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .manifest import Exercise, Manifest
+from .mastery import Progress
 from .stats import LearningStats, summarize
 
 _TARGETED_LIMIT = 5
+_DEFAULT_GOALS = {"new": 4, "review": 3, "challenge": 1}
 
 
 class State:
@@ -30,6 +32,9 @@ class State:
         self.mistakes: set[str] = set()
         self.failure_counts: Counter[str] = Counter()
         self._activity: dict[date, Counter[str]] = {}
+        self._progress: dict[str, Progress] = {}
+        self.daily_goals: dict[str, int] = _DEFAULT_GOALS.copy()
+        self._daily: dict[date, dict[str, str]] = {}
         self._stamp: tuple[int, int] | None = None
 
     # ---- 持久化 ----
@@ -66,6 +71,15 @@ class State:
             date.fromisoformat(day): Counter(counts)
             for day, counts in data.get("activity", {}).items()
         }
+        state._progress = {
+            key: Progress.load(record)
+            for key, record in data.get("progress", {}).items()
+        }
+        state.daily_goals.update(data.get("daily_goals", {}))
+        state._daily = {
+            date.fromisoformat(day): results
+            for day, results in data.get("daily", {}).items()
+        }
         return state
 
     def save(self) -> None:
@@ -76,6 +90,9 @@ class State:
             "favorites": sorted(self.favorites),
             "mistakes": sorted(self.mistakes),
             "failure_counts": self.failure_counts,
+            "progress": {key: p.dump() for key, p in self._progress.items()},
+            "daily_goals": self.daily_goals,
+            "daily": {day.isoformat(): results for day, results in self._daily.items()},
             "activity": {
                 day.isoformat(): counts for day, counts in self._activity.items()
             },
@@ -106,21 +123,99 @@ class State:
     def set_current(self, exercise_id: str) -> None:
         self.current_id = exercise_id
 
+    def record_help(self, exercise_id: str, level: int) -> None:
+        """记录本轮用过的帮助。关闭面板、重启应用和判题失败都不重置。"""
+        if type(level) is not int or level not in (1, 2, 3):
+            raise ValueError(f"未知帮助等级：{level}")
+        self._progress.setdefault(exercise_id, Progress()).use_help(level)
+
+    def help_counts(self, exercise_id: str) -> tuple[int, int, int]:
+        """依次返回一级提示、二级提示和参考答案的累计查看次数。"""
+        progress = self._progress.get(exercise_id)
+        return tuple(progress.help_counts) if progress else (0, 0, 0)
+
+    def first_pass(self, exercise_id: str) -> date | None:
+        progress = self._progress.get(exercise_id)
+        return progress.first_pass if progress else None
+
+    def independent(self, exercise_id: str) -> bool | None:
+        """首次通过时是否独立完成。未通过和旧版缺少记录的题均返回 None。"""
+        progress = self._progress.get(exercise_id)
+        return progress.first_independent if progress else None
+
+    def last_attempt(self, exercise_id: str) -> date | None:
+        progress = self._progress.get(exercise_id)
+        return progress.last_attempt if progress else None
+
+    def mastery(self, exercise_id: str) -> str:
+        if exercise_id in self.mistakes:
+            return "待订正"
+        if not self.is_done(exercise_id):
+            return "未学习"
+        progress = self._progress.get(exercise_id)
+        if not progress or not progress.independent:
+            return "已完成"
+        return "已掌握" if progress.stage else "独立完成"
+
+    def due_date(self, exercise_id: str) -> date | None:
+        progress = self._progress.get(exercise_id)
+        return progress.next_review if progress else None
+
+    def due_exercises(
+        self, manifest: Manifest, *, today: date | None = None
+    ) -> list[Exercise]:
+        """优先复习逾期题。旧题无排期，随当天到期题按课程顺序排列。"""
+        day = today or date.today()
+        due = [
+            ex
+            for ex in manifest.exercises
+            if self.is_done(ex.id) and (self.due_date(ex.id) or day) <= day
+        ]
+        return sorted(due, key=lambda ex: self.due_date(ex.id) or day)
+
+    def attempts_on(self, day: date) -> int:
+        activity = self._activity.get(day, Counter())
+        return activity["passed"] + activity["failed"]
+
+    def daily_counts(self, *, today: date | None = None) -> dict[str, int]:
+        counts = Counter(self._daily.get(today or date.today(), {}).values())
+        return {category: counts[category] for category in _DEFAULT_GOALS}
+
     def record_result(
-        self, exercise_id: str, status: str, *, today: date | None = None
+        self,
+        exercise_id: str,
+        status: str,
+        *,
+        today: date | None = None,
+        review: bool = False,
+        difficulty: str = "",
     ) -> None:
-        """记录一次实际判题。复习失败也只加入错题本，不撤销完成记录。"""
+        """记录一次实际判题。仅从空白副本重新作答时传入 review=True。
+
+        复习失败保留完成记录，同时加入错题本并排入当天的复习清单。
+        """
         if status == "blocked":
             return
+        if status not in ("passed", "failed"):
+            raise ValueError(f"未知判题结果：{status}")
+        day = today or date.today()
+        completed = self.is_done(exercise_id)
+        progress = self._progress.setdefault(exercise_id, Progress())
         if status == "passed":
+            reviewed = progress.succeed(day, completed=completed, review=review)
+            if not completed:
+                category = "challenge" if difficulty == "挑战" else "new"
+                self._daily.setdefault(day, {})[exercise_id] = category
+            elif reviewed:
+                # 同题同日只计一次，保留当天的首通分类。
+                self._daily.setdefault(day, {}).setdefault(exercise_id, "review")
             self.mark_done(exercise_id)
             self.mistakes.discard(exercise_id)
-        elif status == "failed":
+        else:
+            progress.fail(day, completed=completed, review=review)
             self.mistakes.add(exercise_id)
             self.failure_counts[exercise_id] += 1
-        else:
-            raise ValueError(f"未知判题结果：{status}")
-        self._activity.setdefault(today or date.today(), Counter())[status] += 1
+        self._activity.setdefault(day, Counter())[status] += 1
 
     def stats(self, manifest: Manifest, *, today: date | None = None) -> LearningStats:
         practice = {t.id for t in manifest.topics if t.track == "实战"}
@@ -142,11 +237,13 @@ class State:
         return True
 
     def review_exercises(
-        self, manifest: Manifest, source: str = "mistakes"
+        self, manifest: Manifest, source: str = "mistakes", *, today: date | None = None
     ) -> list[Exercise]:
         """错题和收藏保留课程顺序，专项练习按历史错误推荐。"""
         if source == "targeted":
             return self._targeted_exercises(manifest)
+        if source == "due":
+            return self.due_exercises(manifest, today=today)
         if source not in ("mistakes", "favorites"):
             raise ValueError(f"未知复习清单：{source}")
         ids = self.mistakes if source == "mistakes" else self.favorites

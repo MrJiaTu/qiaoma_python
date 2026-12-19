@@ -6,12 +6,14 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import math
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .manifest import Exercise
@@ -30,12 +32,28 @@ def has_not_done_marker(source: str) -> bool:
 
 
 @dataclass(frozen=True)
+class CaseResult:
+    """界面只展示场景名称和成败，不返回检查代码或隐藏答案。"""
+
+    name: str
+    passed: bool
+
+
+@dataclass(frozen=True)
 class CheckResult:
     """判题结果。status: passed / failed / blocked。"""
 
     status: str
     message: str
     internal_error: bool = False
+    cases: tuple[CaseResult, ...] = ()
+
+    @property
+    def case_summary(self) -> str:
+        if not self.cases:
+            return ""
+        count = sum(case.passed for case in self.cases)
+        return f"通过 {count}/{len(self.cases)} 项"
 
     @property
     def passed(self) -> bool:
@@ -90,9 +108,120 @@ def _feedback(error: BaseException, exercise_path: str) -> str:
     return f"{message}\n对照题目要求，检查出错时的输入和变量值。"
 
 
+def _replay(source: str, path: str, inputs: dict[str, Any]) -> dict[str, Any]:
+    """仅在题面输入的首次顶层绑定后换值，后续计算和原始行号不变。"""
+    tree = ast.parse(source, path)
+    body = []
+    pending = set(inputs)
+    env = {"__name__": "__qiaoma__"}
+    for stmt in tree.body:
+        body.append(stmt)
+        if isinstance(stmt, ast.FunctionDef):
+            names = {stmt.name}
+        elif isinstance(stmt, (ast.Assign, ast.AnnAssign)) and stmt.value is not None:
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            # 同时支持 a, b = ... 以及带类型注解的赋值。
+            names = {
+                node.id
+                for target in targets
+                for node in ast.walk(target)
+                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+            }
+        else:
+            continue
+        for name in sorted(names & pending):
+            key = f"__qiaoma_input_{name}"
+            env[key] = inputs[name]
+            override = ast.Assign(
+                [ast.Name(name, ast.Store())], ast.Name(key, ast.Load())
+            )
+            body.append(ast.copy_location(override, stmt))
+            pending.remove(name)
+    if pending:
+        raise AssertionError(f"请保留题目中 {', '.join(sorted(pending))} 的初始定义。")
+    tree.body = body
+    code = compile(ast.fix_missing_locations(tree), path, "exec", dont_inherit=True)
+    exec(code, env)  # noqa: S102  所有用例共享原判题子进程和超时上限
+    return env
+
+
+def _matches(value: Any, expected: Any, tolerance: float) -> bool:
+    if isinstance(expected, bool):
+        return value is expected
+    if isinstance(expected, (int, float)):
+        # bool 是 int 的子类，但 True 不应通过「人数为 1」之类的检查。
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isclose(value, expected, abs_tol=tolerance, rel_tol=0)
+        )
+    return value == expected
+
+
+class _CaseChecks:
+    """供新版检查文件显式调用。旧版 assert 检查仍在原命名空间执行。"""
+
+    def __init__(self, path: str, source: str, original: dict[str, Any]):
+        self.path = path
+        self.source = source
+        self.original = original
+        self.cases: list[CaseResult] = []
+        self.failure = ""
+
+    def _evaluate(
+        self,
+        output: str | tuple[str, ...],
+        inputs: dict | tuple | None,
+        function: str,
+    ) -> Any:
+        if isinstance(inputs, tuple):
+            env = _replay(self.source, self.path, {})
+            if not callable(env.get(function)):
+                raise TypeError(f"请保留函数 {function} 的定义。")
+            return env[function](*inputs)
+
+        env = (
+            self.original if inputs is None else _replay(self.source, self.path, inputs)
+        )
+        keys = (output,) if isinstance(output, str) else output
+        for key in keys:
+            if key not in env:
+                raise AssertionError(f"找不到 {key}，请检查结果变量名。")
+        return (
+            env[output] if isinstance(output, str) else tuple(env[key] for key in keys)
+        )
+
+    def __call__(
+        self,
+        output: str | tuple[str, ...],
+        samples: list[tuple[str, dict | tuple | None, Any]],
+        hint: str,
+        *,
+        function: str = "",
+        required_type: type | None = None,
+        tolerance: float = 1e-9,
+    ) -> None:
+        """每行是「场景、输入、期望」。None 检查原例，字典替换输入，元组调用函数。"""
+        for name, inputs, expected in samples:
+            try:
+                value = self._evaluate(output, inputs, function)
+                if required_type and type(value) is not required_type:
+                    raise AssertionError(
+                        f"{output} 的类型应为 {required_type.__name__}。"
+                    )
+                if not _matches(value, expected, tolerance):
+                    raise AssertionError(hint)
+            except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
+                self.cases.append(CaseResult(name, False))
+                if not self.failure:
+                    self.failure = f"{name} · {_feedback(error, self.path)}"
+            else:
+                self.cases.append(CaseResult(name, True))
+
+
 def _execute(exercise_path: str, check_path: str) -> CheckResult:
     """只在隔离的子进程里运行，学员代码和检查共享命名空间。"""
-    namespace = {"__name__": "__qiaoma__"}
+    namespace: dict[str, Any] = {"__name__": "__qiaoma__"}
     for path in (exercise_path, check_path):
         try:
             source = Path(path).read_text(encoding="utf-8")
@@ -115,7 +244,12 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
         # 学员代码可以抛出自定义异常，统一转成判题反馈。
         except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
             return CheckResult("failed", _feedback(error, exercise_path))
-    return CheckResult("passed", "全部检查通过！")
+        if path == exercise_path:
+            checks = _CaseChecks(exercise_path, source, namespace)
+            namespace["_check_cases"] = checks
+    if checks.failure:
+        return CheckResult("failed", checks.failure, cases=tuple(checks.cases))
+    return CheckResult("passed", "全部检查通过！", cases=tuple(checks.cases))
 
 
 def run_check(
@@ -175,7 +309,9 @@ def _run_check(
         return CheckResult(
             "failed", "程序提前退出，检查未完成。请移除提前退出程序的语句。"
         )
-    return CheckResult(**json.loads(payload.splitlines()[0]))
+    data = json.loads(payload.splitlines()[0])
+    data["cases"] = tuple(CaseResult(**case) for case in data.get("cases", []))
+    return CheckResult(**data)
 
 
 if __name__ == "__main__":

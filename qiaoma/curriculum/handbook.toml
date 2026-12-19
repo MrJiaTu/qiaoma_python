@@ -1,0 +1,483 @@
+[variables]
+concept = "先看类型，再看运算"
+explanation = "变量名指向一个值。键盘读入的数字通常还是字符串，两个字符串相加会拼接。需要计算圈数时，先用 int 把数字文本转成整数。"
+code = '''
+laps = "07"
+print(laps + "1", int(laps) + 1)'''
+output = "071 8"
+pitfall = "转成整数会丢掉前导零。像门牌号这样的标识，保留原字符串更合适。"
+practice = "把圈数换成小数文本 2.5，想想该选哪种转换函数。"
+
+[strings]
+concept = "每一步清洗都会得到新字符串"
+explanation = "strip 去掉两端空白，lower 统一大小写，replace 替换匹配的片段。把上一步的结果交给下一步，就能把多种写法归一。"
+code = '''
+label = "  Sky Blue "
+key = label.strip().lower()
+print(key.replace(" ", "-"))'''
+output = "sky-blue"
+pitfall = "单独调用 label.strip() 后，label 仍然保留原来的空格。"
+practice = "在两个单词之间放三个空格，试用 split 和 join 把它们合并成一个连字符。"
+
+[conditions]
+concept = "让每个边界都有去处"
+explanation = "if 和 elif 从上到下检查条件，命中一项就结束整条分支。先处理较低的区间，后面的分支就可以沿用前面排除的范围。"
+code = '''
+temp = 15
+if temp < 5:
+    coat = "厚外套"
+elif temp < 15:
+    coat = "夹克"
+else:
+    coat = "短袖"
+print(coat)'''
+output = "短袖"
+pitfall = "把 < 换成 <= 会改变恰好 15 度时的去向。多个独立的 if 还可能重复赋值。"
+practice = "先写下 4、5、14、15 度各选哪件衣服，再运行核对。"
+
+[loops]
+concept = "区分本轮输入与累计结果"
+explanation = "for 每次取出一个值。把累计量放在循环前初始化，在循环体里只写本轮的变化。遇到不参与计算的值，可以用 continue 跳过本轮。"
+code = '''
+steps = 0
+for n in [4, -1, 3]:
+    if n < 0:
+        continue
+    steps += n
+print(steps)'''
+output = "7"
+pitfall = "把 steps = 0 放到循环体内，每轮都会抹去前面的结果。"
+practice = "让 -1 表示提前结束记录，试着替换 continue 并预测新结果。"
+
+[lists]
+concept = "列表可以原地变化"
+explanation = "多个变量可以指向同一张列表。需要保留一份原始顺序时，先用 copy 复制列表，再对副本调用 append 或 reverse。"
+code = '''
+colors = ["红", "蓝"]
+draft = colors.copy()
+draft.reverse()
+print(colors[0], draft[0])'''
+output = "红 蓝"
+pitfall = "reverse 在原列表上操作，返回 None。用它的返回值覆盖列表会丢掉列表引用。"
+practice = "把 colors.copy() 换成 colors，解释两个首元素为什么会一起变化。"
+
+[functions]
+concept = "把计算结果交回调用者"
+explanation = "函数的形参接收每次调用的输入，return 结束本次调用并送回结果。把函数的返回值放进表达式，就能继续计算。"
+code = '''
+def minutes(hours, extra=0):
+    return hours * 60 + extra
+
+print(minutes(1, 15) + minutes(2))'''
+output = "195"
+pitfall = "只在函数里 print 会让调用者拿到 None，后续加法就会失败。"
+practice = "为 minutes 增加一个可选参数，支持额外加上整天的分钟数。"
+
+[dicts]
+concept = "用键查值，用集合判断成员"
+explanation = "字典把唯一的键映射到值，get 可以为缺失的键提供默认值。集合只记录元素是否出现过，适合去重和检查归属。"
+code = '''
+zones = {"A": "一层"}
+badges = ["A", "B", "A"]
+print(len(set(badges)))
+print(zones.get("B", "待分配"))'''
+output = "2\n待分配"
+pitfall = "get 给出默认值后不会自动新增键。集合的遍历顺序也没有保证。"
+practice = "按原顺序为每张徽章查楼层，保留重复出现的编号。"
+
+[slicing]
+concept = "先确定范围，再加工元素"
+explanation = "切片 [起点:终点:步长] 包含起点，跳过终点。列表推导式按顺序取值，可以在尾部写筛选条件，在开头写结果表达式。"
+code = '''
+data = [1, 4, 7, 3, 5, 8]
+sample = data[1:5:2]
+print([n * 2 for n in sample if n > 3])'''
+output = "[8]"
+pitfall = "步长 2 表示下标每次增加 2。切片的终点填 5 时，下标 5 的元素不会入选。"
+practice = "把步长改为 1，先列出 sample，再算出筛选后的列表。"
+
+[exceptions]
+concept = "只接住能处理的错误"
+explanation = "把可能失败的操作放进 try，用具体异常类型描述恢复条件。转换成功后再执行 else，这样后续逻辑自身的错误仍能暴露。"
+code = '''
+try:
+    page = int("序章")
+except ValueError:
+    print("请填数字")
+else:
+    print(page + 1)'''
+output = "请填数字"
+pitfall = "用裸 except 吞掉所有异常，会把变量名拼错等程序错误也当成输入错误。"
+practice = "先填 7 验证成功路径，再给负页码单独设计一条提示。"
+
+[files]
+concept = "读写都会移动文件位置"
+explanation = "文件像一本带书签的书。写入后位置停在末尾，seek(0) 可回到开头。这里使用内存文本流练习，with 退出时会关闭它。"
+code = '''
+from io import StringIO
+
+with StringIO() as f:
+    f.write("雨后")
+    f.seek(0)
+    print(f.read())'''
+output = "雨后"
+pitfall = "用 open 的 w 模式打开已有文件会先清空内容。需要保留旧内容并追加时用 a。"
+practice = "在 seek 前读取一次并用 repr 打印，比较两次读取到的内容。"
+
+[modules]
+concept = "从模块名看清函数来源"
+explanation = "模块把相关功能放在一起，包可以容纳多个模块。用 import 导入模块后，通过点号取出函数。as 可以给常用模块起一个短名。"
+code = '''
+import math as m
+
+tiles = m.ceil(17 / 4)
+print(tiles)'''
+output = "5"
+pitfall = "把自己的脚本命名成 math.py 可能遮住同名标准库模块。"
+practice = "改用 from math import ceil 导入函数，再检查正好铺满 16 格的情况。"
+
+[oop_basic]
+concept = "让每个实例保有自己的状态"
+explanation = "类定义对象能做什么。创建对象时，__init__ 为这个实例初始化属性。调用方法时，self 指向正在操作的对象。"
+code = '''
+class Lamp:
+    def __init__(self):
+        self.on = False
+
+    def toggle(self):
+        self.on = not self.on
+
+a, b = Lamp(), Lamp()
+a.toggle()
+print(a.on, b.on)'''
+output = "True False"
+pitfall = "若写成 a = b = Lamp()，两个名字会指向同一盏灯。"
+practice = "给灯增加一个记录切换次数的属性，检查两盏灯的计数是否独立。"
+
+[oop_adv]
+concept = "相同的调用可以有不同实现"
+explanation = "子类继承父类的行为，也可以重写其中的方法。调用者只需按统一接口调用，具体对象决定执行哪段代码。"
+code = '''
+class Sign:
+    def text(self):
+        return "站台"
+
+class Exit(Sign):
+    def text(self):
+        return super().text() + "出口"
+
+for sign in [Sign(), Exit()]:
+    print(sign.text())'''
+output = "站台\n站台出口"
+pitfall = "子类重写 __init__ 后，若仍需要父类的初始化逻辑，要显式调用 super().__init__。"
+practice = "再加一种入口标牌，让三种标牌都能通过同一行调用显示文字。"
+
+[generators]
+concept = "在 yield 处暂停，在下一次取值时继续"
+explanation = "调用带 yield 的函数会创建生成器。next 让它往前执行到下一个 yield，并保留局部变量。for 和 list 也会逐个消费剩余元素。"
+code = '''
+def beats():
+    for i in range(3):
+        yield i * 2
+
+stream = beats()
+print(next(stream), list(stream))'''
+output = "0 [2, 4]"
+pitfall = "耗尽后再遍历同一个生成器不会自动从头开始，直接 next 还会抛出 StopIteration。"
+practice = "再打印一次 list(stream)，然后与 list(beats()) 的结果比较。"
+
+[decorators]
+concept = "用包装函数扩展一次调用"
+explanation = "在函数上写 @tag，相当于定义后把函数交给 tag，再把返回的包装函数绑定到原名。wraps 让包装函数保留原来的名称和文档。"
+code = '''
+from functools import wraps
+
+def tag(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        value = fn(*args, **kwargs)
+        return "♪ " + value
+    return wrapped
+
+@tag
+def song(name):
+    return name.upper()
+
+print(song(name="sky"))'''
+output = "♪ SKY"
+pitfall = "外层需要返回包装函数，内层也要返回加工后的结果。少写任意一处 return 都会改变调用行为。"
+practice = "打印 song.__name__，比较保留和去掉 @wraps(fn) 后的值。"
+
+[closures]
+concept = "让函数记住创建时的环境"
+explanation = "内部函数可以引用外层函数的局部变量。即使外层已经返回，闭包仍能访问这些变量。每次调用工厂函数都能获得独立的配置。"
+code = '''
+def shift(offset):
+    def move(x):
+        return x + offset
+    return move
+
+east = shift(3)
+west = shift(-2)
+print(east(10), west(10))'''
+output = "13 8"
+pitfall = "循环中定义的多个闭包可能共用同一个循环变量，等到调用时才读取它的最终值。"
+practice = "用 map 把 east 应用到三个坐标上，转成列表查看结果。"
+
+[context]
+concept = "把清理动作放在退出路径上"
+explanation = "用 contextmanager 装饰生成器时，yield 前准备资源，yield 的值交给 as 后的变量。在 finally 中清理资源，即使代码块抛出异常也能执行。"
+code = '''
+from contextlib import contextmanager
+
+@contextmanager
+def stage():
+    print("开幕")
+    try:
+        yield "第一幕"
+    finally:
+        print("闭幕")
+
+with stage() as act:
+    print(act)'''
+output = "开幕\n第一幕\n闭幕"
+pitfall = "这种上下文管理器每次进入只能产出一次。漏掉 yield 或产出多次都会报错。"
+practice = "把 with 块放进 try，在块内抛出 ValueError，观察清理动作和外层捕获的先后顺序。"
+
+[dataclass]
+concept = "把字段和默认值写在一起"
+explanation = "dataclass 按注解字段自动生成初始化、显示与比较等方法。为可变字段提供 default_factory，每次创建实例时都会调用工厂生成新值。"
+code = '''
+from dataclasses import (
+    dataclass, field,
+)
+
+@dataclass
+class Path:
+    steps: list[int] = field(
+        default_factory=list
+    )
+
+a, b = Path(), Path()
+a.steps.append(2)
+print(a.steps, b.steps)'''
+output = "[2] []"
+pitfall = "类型注解方便工具检查，但运行时不会自动拒绝类型不符的值。需要校验时可写 __post_init__。"
+practice = "加一个带默认值的名字字段，观察打印实例时会列出哪些信息。"
+
+[concurrency]
+concept = "先拆分独立任务，再合并结果"
+explanation = "同一进程的线程共享内存，适合重叠等待。进程通常拥有独立内存，常用于并行计算。线程池的 map 按输入顺序交回结果，便于集中汇总。"
+code = '''
+from concurrent.futures import (
+    ThreadPoolExecutor,
+)
+
+with ThreadPoolExecutor(2) as pool:
+    words = ["甲乙", "丙"]
+    sizes = pool.map(len, words)
+    print(list(sizes))'''
+output = "[2, 1]"
+pitfall = "结果顺序固定，任务完成顺序却可能变化。多个线程读改同一计数器时，需要同步保护。"
+practice = "让每个任务只返回一个长度，在主线程合计长度，避免在工作线程里共享总数。"
+
+[async]
+concept = "在等待时让出执行机会"
+explanation = "调用 async def 得到协程对象。await 等待它完成，gather 可以同时安排多个协程，并按传入顺序收集结果。示例用 sleep(0) 主动让出一次执行机会。"
+code = '''
+import asyncio
+
+async def ping(n):
+    await asyncio.sleep(0)
+    return n + 1
+
+async def main():
+    jobs = [ping(2), ping(5)]
+    print(await asyncio.gather(*jobs))
+
+asyncio.run(main())'''
+output = "[3, 6]"
+pitfall = "在协程里直接调用 time.sleep 会阻塞事件循环，其他任务也得等它结束。"
+practice = "给第一个任务更长的异步等待时间，检查返回列表的顺序是否改变。"
+
+[algo_array]
+concept = "用两个下标标出待处理片段"
+explanation = "左右指针可以从序列两端向中间靠拢。这里跳过两边的填充符，始终保留半开区间 [lo, hi)，每移动一次，待检查长度都减少 1。"
+code = '''
+s = "..blue."
+lo, hi = 0, len(s)
+while lo < hi and s[lo] == ".":
+    lo += 1
+while lo < hi and s[hi - 1] == ".":
+    hi -= 1
+print(s[lo:hi])'''
+output = "blue"
+pitfall = "hi 初始等于序列长度，直接读 s[hi] 会越界。先判断区间非空，再读边界元素。"
+practice = "依次换成空串、全是点的串和中间有点的串，画出两个指针的最终位置。"
+
+[algo_stack]
+concept = "按取出顺序选择容器"
+explanation = "栈后进先出，适合撤销。队列先进先出，适合依次处理请求，可用 deque 从左端高效取值。字典按键定位记录，可以配合两者跟踪状态。"
+code = '''
+from collections import deque
+
+work = deque(["A", "B"])
+done = []
+state = {}
+while work:
+    key = work.popleft()
+    done.append(key)
+    state[key] = "完成"
+print(done.pop(), state["A"])'''
+output = "B 完成"
+pitfall = "用列表的 pop(0) 实现长队列，每次都要搬动后面的元素。栈和队列在空时取值也会报错。"
+practice = "撤销最后一项，把它的状态改回待办并放到队首。"
+
+[algo_tree]
+concept = "先写空节点，再描述子问题"
+explanation = "链表沿一个后继前进，二叉树则要分别考虑左右孩子。把节点以下的部分看成更小的树，空树给出基准结果，其余节点合并两个子树的结果。"
+code = '''
+def leaves(tree):
+    if tree is None:
+        return 0
+    left, right = tree
+    if left is None and right is None:
+        return 1
+    return leaves(left) + leaves(right)
+
+tip = (None, None)
+print(leaves((tip, (tip, tip))))'''
+output = "3"
+pitfall = "只有一个孩子的节点也要往下走。只有左右都为空的节点才是叶子。"
+practice = "画出只有左孩子的三层树，逐层标出每次递归返回的叶子数。"
+
+[algo_sort]
+concept = "在有序序列里找分界点"
+explanation = "先按查找用的规则排序。bisect_left 返回最左侧的插入位置，它左边的值都小于目标，右侧从该位置开始都大于或等于目标。"
+code = '''
+from bisect import bisect_left
+
+sizes = sorted([8, 3, 5, 5])
+i = bisect_left(sizes, 5)
+print(i, sizes[:i])'''
+output = "1 [3]"
+pitfall = "插入位置可能等于列表长度。要判断是否真的找到目标，还得检查下标并比较对应的值。"
+practice = "改用 bisect_right，比较两个下标的差与重复值个数的关系。"
+
+[algo_dp]
+concept = "给重复的子问题起一个名字"
+explanation = "回溯尝试不同选择时，可能多次遇到同一个状态。若后续结果只取决于当前状态，就可以缓存它。这里把 n 米绳子按顺序切成 2 米或 3 米的小段，求恰好用完的切法数。"
+code = '''
+from functools import cache
+
+@cache
+def ways(n):
+    if n < 0:
+        return 0
+    if n == 0:
+        return 1
+    return ways(n - 2) + ways(n - 3)
+
+print(ways(5))'''
+output = "2"
+pitfall = "剩余 0 米代表一种成功切法。若返回 0，之前的每条成功路径都会少算。"
+practice = "列出 0 到 6 米的答案，再用一张从小到大填写的表代替递归。"
+
+[interview_basics]
+concept = "用小实验区分相等和同一"
+explanation = "== 比较值，is 检查两个名字是否指向同一个对象。浅拷贝会创建新的外层容器，内部对象仍可共享。修改内层后观察原值，最容易看出差别。"
+code = '''
+grid = [[1], [2]]
+copy = grid[:]
+print(copy == grid, copy is grid)
+copy[0].append(3)
+print(grid[0])'''
+output = "True False\n[1, 3]"
+pitfall = "小整数和部分字符串可能被复用。用 is 判断它们的值会得到不可靠的结论。"
+practice = "把修改内层的那行换成 copy[0] = [3]，解释为什么原列表表现不同。"
+
+[interview_coding]
+concept = "用一个可验证的条件解释每轮循环"
+explanation = "面试时可以先说明循环开始时已经知道了什么。例如寻找第一处下降的位置，在当前下标之前，相邻元素一直没有下降。第一次违反条件就可以返回。"
+code = '''
+def first_drop(xs):
+    for i in range(1, len(xs)):
+        if xs[i] < xs[i - 1]:
+            return i
+    return None
+
+print(first_drop([2, 2, 4, 1]))'''
+output = "3"
+pitfall = "从下标 0 开始访问 i - 1 会读到末尾。Python 允许负下标，这个错误不会自动报出来。"
+practice = "用空列表、单元素、全相等和严格递增的序列模拟执行，再说明最坏时间和额外空间。"
+
+[interview_design]
+concept = "给重复请求一个稳定的结果"
+explanation = "网络重试可能把同一事件送达多次。给每个事件分配唯一编号，处理时记录已经生效的编号，就能避免同一次操作重复计入。示例只讨论单进程顺序处理。"
+code = '''
+seen = set()
+points = 0
+for event in ["a", "b", "a"]:
+    if event in seen:
+        continue
+    seen.add(event)
+    points += 5
+print(points)'''
+output = "10"
+pitfall = "进程重启会丢失内存记录。并发时分开做检查和写入也可能重复生效，需要考虑持久化与原子操作。"
+practice = "假设记录编号后、加分前进程崩溃，推演一次重试，并思考怎样把两次写入放进一个事务。"
+
+[practice]
+concept = "先把输入输出写成可检查的例子"
+explanation = "读题时圈出参数类型、返回值和边界规则。先挑一个最小例子，再挑一个能区分不同实现的例子。这里把从 1 开始的书页编号映射到每册 8 页的册号。"
+code = '''
+def volume(page):
+    return (page - 1) // 8 + 1
+
+assert volume(1) == 1
+assert volume(8) == 1
+print(volume(9))'''
+output = "2"
+pitfall = "只测第 1 页容易错过换册时的偏差。直接用 page // 8 + 1 会把第 8 页分到第二册。"
+practice = "让每册页数变成参数，补上第二册最后一页和第三册第一页的断言。"
+
+[ledger]
+concept = "先统一单位和方向，再汇总"
+explanation = "记账时可以用整数分保存金额，在显示时换成元。用水箱模拟收支，进水记正数，出水记负数，整个过程都用毫升计算，只在最后换算成升。"
+code = '''
+changes_ml = [1500, -250, -125]
+balance = sum(changes_ml)
+print(f"{balance / 1000:.3f} 升")'''
+output = "1.125 升"
+pitfall = "如果支出已经存为负数，结算时再次减掉它会把支出算成收入。每条记录只处理一次方向。"
+practice = "给每次进出水加上日期，筛选某个月的数据。用跨年同月和空月份验证过滤条件。"
+
+[grades]
+concept = "让缺失记录和有效的零值各归其位"
+explanation = "缺考可以用 None 表示，零分仍是有效成绩。类似地，气象站没有上报和测得零度含义不同。先排除缺失值，再用实际记录数作为平均值的分母。"
+code = '''
+temps = [0, None, 6]
+valid = [
+    t for t in temps if t is not None
+]
+avg = None
+if valid:
+    avg = sum(valid) / len(valid)
+print(avg)'''
+output = "3.0"
+pitfall = "直接用 if t 过滤会把 0 也删掉。整组记录都缺失时，还要避免除以零。"
+practice = "给每条温度记录附上站名，加入两个相同温度，设计一种能稳定处理并列的排法。"
+
+[organizer]
+concept = "先规划目标，再检查冲突"
+explanation = "把整理任务拆成读取名称、生成目标路径和检查冲突。PurePath 只做路径运算，适合在内存里预演。计划中刚分配的目标也要及时加入已占用集合。"
+code = '''
+from pathlib import PurePath
+
+src = PurePath("raw/Map.PNG")
+dest = PurePath("图集") / src.name
+ext = src.suffix.lower()
+print(ext, dest.as_posix())'''
+output = ".png 图集/Map.PNG"
+pitfall = "suffix 只取最后一个扩展名。压缩包的多重后缀、没有后缀的名称和点开头的文件都值得单独测试。"
+practice = "给两个不同目录里的同名文件分配目标，在纸上写出处理第二个文件前已占用的路径。"

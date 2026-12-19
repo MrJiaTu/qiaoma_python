@@ -8,7 +8,14 @@ from typing import TYPE_CHECKING
 from rich.cells import cell_len
 from rich.text import Text
 
+from ..core.report import build_report
+
 if TYPE_CHECKING:
+    from datetime import date
+
+    from ..core.manifest import Manifest
+    from ..core.report import LearningReport
+    from ..core.state import State
     from ..core.stats import LearningStats
 
 _TEAL = "#53dfc2"
@@ -97,3 +104,108 @@ def format_stats(stats: LearningStats, *, width: int | None = None) -> Text:
         view.append("\n目标  ", f"bold {_BLUE}")
         view.append(stats.next_goal)
     return view
+
+
+def _heatmap(report: LearningReport, width: int) -> Text:
+    """每格一天；颜色和字符浓度同时表示检查次数，便于纯文本阅读。"""
+    days = report.recent
+    active = sum(count > 0 for _, count in days)
+    view = Text("近 30 天热力图  ", f"bold {_BLUE}")
+    view.append(f"{days[0][0]:%m/%d} — {days[-1][0]:%m/%d}", _MUTED)
+    label = f"活跃 {active} 天"
+    view.append(" " * max(1, width - view.cell_len - cell_len(label)))
+    view.append(label + "\n", "bold")
+    levels = (
+        ("·", _MUTED, "0"),
+        ("░", _BLUE, "1"),
+        ("▒", _BLUE, "2–4"),
+        ("▓", _TEAL, "5–9"),
+        ("█", _TEAL, "10+"),
+    )
+    for i, (_, count) in enumerate(days):
+        if i and (width >= 59 or i % 5 == 0):
+            view.append(" ")
+        level = sum(count >= threshold for threshold in (1, 2, 5, 10))
+        mark, color, _ = levels[level]
+        view.append(mark, color)
+    view.append("\n")
+    for mark, color, label in levels:
+        view.append(mark, color)
+        view.append(f" {label}  ", _MUTED)
+    view.append("次检查", _MUTED)
+    return view
+
+
+def _topic_table(report: LearningReport, width: int) -> Text:
+    # 窄屏保留所有数字，省去进度条。
+    bar = 12 if width >= 54 else 0
+    columns = "   完成   掌握   掌握率"
+    name_width = max(10, width - cell_len(columns) - bar)
+    view = Text("课题掌握度", f"bold {_BLUE}")
+    view.append(" " * (name_width - view.cell_len + bar) + columns, _MUTED)
+    for topic in report.topics:
+        name = Text(topic.name, style="bold" if topic.completed else _MUTED)
+        name.truncate(name_width, overflow="ellipsis", pad=True)
+        view.append("\n")
+        view.append(name)
+        ratio = topic.mastered / topic.total
+        if bar:
+            size = bar - 2
+            filled = round(size * ratio)
+            view.append("  " + "━" * filled, _TEAL)
+            view.append("─" * (size - filled), "#45617f")
+        done = f"{topic.completed}/{topic.total}"
+        view.append(f"{done:>7}  {topic.mastered:>5}", _MUTED)
+        view.append(f"{ratio:>9.0%}", f"bold {_TEAL}" if ratio else _MUTED)
+    return view
+
+
+def render_report(report: LearningReport, *, width: int) -> Text:
+    width = min(63, width)
+    view = Text("学习报告", "bold")
+    label = f"今日待复习 {report.due} 题"
+    view.append(" " * max(1, width - view.cell_len - cell_len(label)))
+    view.append(label + "\n\n", f"bold {_GOLD}" if report.due else _MUTED)
+    view.append("独立完成率  ", f"bold {_TEAL}")
+    view.append(report.independent_rate, "bold")
+    if report.tracked:
+        view.append(f"  首通未求助 {report.independent}/{report.tracked} 题", _MUTED)
+    else:
+        view.append("  暂无首通记录", _MUTED)
+    view.append(
+        f"\n查看提示 {report.hints} 次    查看参考解答 {report.references} 次\n\n"
+    )
+    view.append(_heatmap(report, width))
+    view.append("\n\n薄弱课题  ", f"bold {_GOLD}")
+    weak = report.weak_topics[:3]
+    if weak:
+        view.append("优先订正，再看错误次数", _MUTED)
+        for i, topic in enumerate(weak, 1):
+            label = f"待订正 {topic.pending} 题   错误 {topic.failures or '—'} 次"
+            view.append(f"\n{i}. ", _GOLD)
+            name = Text(topic.name)
+            name.truncate(
+                max(6, width - cell_len(label) - 4), overflow="ellipsis", pad=True
+            )
+            view.append(name)
+            view.append(" " + label, _MUTED)
+    else:
+        view.append("还没有错题记录", _MUTED)
+    if report.topics:
+        view.append("\n\n")
+        view.append(_topic_table(report, width))
+    return view
+
+
+def format_report(
+    state: State,
+    manifest: Manifest,
+    *,
+    width: int | None = None,
+    today: date | None = None,
+) -> Text:
+    """命令行按终端宽度渲染与 F5 相同的报告。"""
+    report = build_report(state, manifest, today=today)
+    return render_report(
+        report, width=width if width is not None else get_terminal_size().columns
+    )

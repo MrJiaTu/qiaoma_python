@@ -1,2 +1,9 @@
-assert isinstance(balance, (int, float)), "balance 应该是一个数字"
-assert balance == 64, f"最终余额应该是 20 + 50 - 2×3 = 64，而不是 {balance}"
+_check_cases(
+    "balance",
+    [
+        ("充值乘车", None, 64),
+        ("空卡充值", {"balance": 0}, 44),
+        ("原有零钱", {"balance": 12.5}, 56.5),
+    ],
+    "在原有余额上充值 50 元，再扣除三趟车费。检查充值时有没有丢掉旧余额。",
+)

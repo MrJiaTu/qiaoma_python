@@ -13,7 +13,8 @@ from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
-from ..widgets.stats import format_stats
+from ..core.report import build_report
+from ..widgets.stats import format_stats, render_report
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
@@ -28,7 +29,9 @@ class StatsModal(ModalScreen[None]):
         height: auto;
         max-height: 96%;
         border: round #37506c;
+        border-title-color: #87bfff;
         border-subtitle-color: #a2b8d2;
+        scrollbar-size-vertical: 1;
         background: #111e32;
         color: #ecf3ff;
         padding: 1 3;
@@ -41,11 +44,16 @@ class StatsModal(ModalScreen[None]):
         color: #a2b8d2;
     }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "返回")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("tab,shift+tab", "toggle_report", "切换报告", priority=True),
+        ("escape", "cancel", "返回"),
+    ]
 
     def __init__(self, app_ref: QiaomaApp) -> None:
         super().__init__()
         self._stats = app_ref.state.stats(app_ref.manifest)
+        self._report = build_report(app_ref.state, app_ref.manifest)
+        self._show_report = False
         self._mistakes = len(app_ref.state.review_exercises(app_ref.manifest))
         self._favorites = len(
             app_ref.state.review_exercises(app_ref.manifest, "favorites")
@@ -56,9 +64,12 @@ class StatsModal(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll() as frame:
+            frame.border_title = "Tab 查看学习报告"
             frame.border_subtitle = "↑↓ 滚动   Esc 返回"
             yield Static(id="stats-summary")
             yield Static(
+                f"独立完成率 [bold #53dfc2]{self._report.independent_rate}[/]"
+                f"  今日待复习 [bold #ffc474]{self._report.due}[/] 题\n"
                 f"错题本 [bold]{self._mistakes}[/]  收藏夹 [bold]{self._favorites}[/]"
                 f"  专项练习 [bold]{self._targeted}[/]"
                 "  返回后按 F7 复习",
@@ -70,10 +81,23 @@ class StatsModal(ModalScreen[None]):
         self.call_after_refresh(self._update_summary)
 
     def _update_summary(self) -> None:
-        width = self.query_one(VerticalScroll).content_size.width
-        self.query_one("#stats-summary", Static).update(
-            format_stats(self._stats, width=width - 2)
+        width = self.query_one(VerticalScroll).content_size.width - 2
+        content = (
+            render_report(self._report, width=width)
+            if self._show_report
+            else format_stats(self._stats, width=width)
         )
+        self.query_one("#stats-summary", Static).update(content)
+
+    def action_toggle_report(self) -> None:
+        self._show_report = not self._show_report
+        frame = self.query_one(VerticalScroll)
+        frame.border_title = (
+            "Tab 返回学习统计" if self._show_report else "Tab 查看学习报告"
+        )
+        self.query_one("#stats-review").display = not self._show_report
+        self._update_summary()
+        frame.scroll_home(animate=False)
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -114,12 +138,14 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("tab", "switch_source(1)", "下一列表", priority=True),
         Binding("shift+tab", "switch_source(-1)", "上一列表", priority=True),
+        Binding("d", "show_due", "到期复习", priority=True),
         ("escape", "cancel", "返回"),
     ]
     SOURCES: ClassVar[dict[str, str]] = {
         "mistakes": "错题本",
         "favorites": "收藏夹",
         "targeted": "专项练习",
+        "due": "到期复习",
     }
 
     def __init__(self, app_ref: QiaomaApp) -> None:
@@ -132,13 +158,16 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             ex.id: app_ref.state.recommendation_reason(app_ref.manifest, ex)
             for ex in self._queues["targeted"]
         }
+        self._due_dates = {
+            ex.id: app_ref.state.due_date(ex.id) for ex in self._queues["due"]
+        }
         self.source = next((k for k in self.SOURCES if self._queues[k]), "mistakes")
 
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static(id="review-tabs")
             yield OptionList()
-            yield Static("[#a2b8d2]Tab 切换   ↑↓ 选题   Enter 开始   Esc 返回[/]")
+            yield Static("[#a2b8d2]Tab 切换  ↑↓ 选题  Enter 开始  Esc 返回[/]")
 
     def on_mount(self) -> None:
         self._show_source()
@@ -148,18 +177,32 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
         self._update_tabs()
 
     def action_switch_source(self, step: int) -> None:
-        sources = tuple(self.SOURCES)
-        self.source = sources[(sources.index(self.source) + step) % len(sources)]
+        # 保留原有三个列表间的 Tab 循环，D 直达到期复习。
+        sources = tuple(key for key in self.SOURCES if key != "due")
+        if self.source == "due":
+            self.source = sources[0 if step > 0 else -1]
+        else:
+            self.source = sources[(sources.index(self.source) + step) % len(sources)]
+        self._show_source()
+
+    def action_show_due(self) -> None:
+        self.source = "due"
         self._show_source()
 
     def _update_tabs(self) -> None:
-        tabs = Text("" if self.has_class("compact") else "复习    ", style="bold")
+        compact = self.has_class("compact")
+        tabs = Text("" if compact else "复习    ", style="bold")
         for key, name in self.SOURCES.items():
-            label = f" {name} {len(self._queues[key])} "
+            if key == "due":
+                name = "D 到期" if compact else "D 到期复习"
+            label = f"{name} {len(self._queues[key])}"
+            if not compact:
+                label = f" {label} "
             tabs.append(
                 label, "#0b1322 on #53dfc2" if self.source == key else "#a2b8d2"
             )
-            tabs.append("  ")
+            if key != "due":
+                tabs.append(" " if compact else "  ")
         self.query_one("#review-tabs", Static).update(tabs)
 
     def _show_source(self) -> None:
@@ -174,6 +217,9 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
                 label = Text(f"{ex.id}   {ex.title}")
                 if self.source == "targeted":
                     label.append(f"\n  ↳ {self._reasons[ex.id]}")
+                elif self.source == "due":
+                    due = self._due_dates[ex.id]
+                    label.append(f"   {due:%m/%d} 到期" if due else "   首次复习")
                 options.append(Option(label, id=ex.id))
             choices.add_options(options)
             choices.highlighted = 0
@@ -182,6 +228,7 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
                 "mistakes": "暂无错题。检查失败的题目会出现在这里，通过后自动移出。",
                 "favorites": "还没有收藏。做题时按 F6 即可收藏当前题目。",
                 "targeted": "暂无推荐。练习后会根据出错次数和课题推荐最多 5 道题。",
+                "due": "今天没有到期题目。通过新题后，系统会安排下次复习。",
             }
             choices.add_option(Option(messages[self.source], disabled=True))
         choices.focus()

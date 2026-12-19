@@ -61,6 +61,9 @@ class QiaomaApp(App):
         workspace: Path,
         start_with_picker: bool = False,
         review_source: str | None = None,
+        *,
+        show_plan: bool = False,
+        start_plan: bool = False,
     ) -> None:
         super().__init__()
         self.workspace = Path(workspace)
@@ -68,6 +71,8 @@ class QiaomaApp(App):
         self.state = State.load(self.workspace)
         self._start_with_picker = start_with_picker
         self._review_source = review_source
+        self._show_plan = show_plan
+        self._start_plan = start_plan
 
     def refresh_state(self) -> State:
         self.state = self.state.refreshed()
@@ -82,7 +87,17 @@ class QiaomaApp(App):
             start = queue[0]
         else:
             start = self.state.resume_exercise(self.manifest)
-            if start is None and self._start_with_picker and self.manifest.exercises:
+            # 已毕业的学员打开今日计划时，避免在弹窗背后展示待复习题的原答案。
+            if start is None and self._show_plan:
+                due = self.state.due_exercises(self.manifest)
+                if due:
+                    start = due[0]
+                    self._review_source = "due"
+            if (
+                start is None
+                and (self._start_with_picker or self._show_plan or self._start_plan)
+                and self.manifest.exercises
+            ):
                 start = self.manifest.exercises[0]
             if start is None:
                 self.exit(
@@ -94,6 +109,8 @@ class QiaomaApp(App):
             start.id,
             open_picker=self._start_with_picker,
             review_source=self._review_source,
+            show_plan=self._show_plan,
+            start_plan=self._start_plan,
         )
         self.push_screen(screen)
 

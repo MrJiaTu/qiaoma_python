@@ -1,2 +1,9 @@
-assert isinstance(total, (int, float)), "total 应该是一个数字"
-assert total == 55, f"三杯总价应该是 18 + 22 + 15 = 55，而不是 {total}"
+_check_cases(
+    "total",
+    [
+        ("三杯拼单", None, 55),
+        ("单杯改价", {"cup_b": 20}, 53),
+        ("小数价格", {"cup_a": 13.5, "cup_b": 16, "cup_c": 9}, 38.5),
+    ],
+    "核对三杯饮料的价格，每杯都要计入一次。",
+)

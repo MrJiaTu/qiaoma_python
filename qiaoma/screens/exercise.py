@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from rich.cells import cell_len
 from rich.style import Style
 from rich.text import Text
 from textual import work
@@ -16,11 +17,16 @@ from textual.timer import Timer
 from textual.widgets import Static, TextArea
 
 from ..core.manifest import has_reference
+from ..core.plan import GOALS, next_item
 from ..core.reset import reset_exercise
+from ..core.review import check_review, review_starter
 from ..core.runner import CheckResult, has_not_done_marker, run_check
+from ..widgets.cases import format_cases
 from ..widgets.editor import PythonEditor
 from ..widgets.progress import StudySummary
+from .handbook import HandbookModal
 from .learning import ReviewModal, StatsModal
+from .plan import PlanModal
 from .reference import ReferenceModal
 
 if TYPE_CHECKING:
@@ -51,16 +57,23 @@ class Shortcuts(Static):
     """
 
     def on_resize(self, event: Resize) -> None:
-        wide = event.size.width >= 103
+        width = event.size.width
+        wide = width >= 129
+        two_rows = 75 <= width < 96
         bar = Text()
         for binding in ExerciseScreen.BINDINGS:
-            if not isinstance(binding, Binding) or not binding.show:
+            if not isinstance(binding, Binding) or not (binding.show or two_rows):
                 continue
-            if bar:
+            if two_rows and binding.key == "f10":
+                bar.append("\n")
+            elif bar:
                 bar.append("  " if wide else " ")
-            key = {"escape": "Esc", "ctrl+s": "Ctrl+S"}.get(
-                binding.key, binding.key.upper()
-            )
+            key = {
+                "escape": "Esc",
+                "ctrl+s": "Ctrl+S",
+                "ctrl+g": "Ctrl+G",
+                "ctrl+r": "Ctrl+R",
+            }.get(binding.key, binding.key.upper())
             action = binding.action
             if "." not in action:
                 action = "screen." + action
@@ -74,7 +87,8 @@ class Shortcuts(Static):
                     meta=click,
                 ),
             )
-            bar.append(" " + binding.description, Style(meta=click))
+            label = "暂停" if binding.key == "f9" else binding.description
+            bar.append(" " + label, Style(meta=click))
         self.update(bar)
 
 
@@ -141,6 +155,8 @@ class ExerciseScreen(Screen):
         Binding("f7", "review", "复习", priority=True),
         Binding("f8", "resume_course", "续学", show=False),
         Binding("f9", "hold", "暂停跳题", priority=True, show=False),
+        Binding("f10", "handbook", "手册", priority=True),
+        Binding("ctrl+g", "plan", "计划", priority=True),
         Binding("ctrl+r", "reference", "参考解答", priority=True, show=False),
         Binding("ctrl+s", "save_and_check", "检查", priority=True),
         Binding("escape", "app.quit", "退出", priority=True),
@@ -152,12 +168,18 @@ class ExerciseScreen(Screen):
         exercise_id: str,
         open_picker: bool = False,
         review_source: str | None = None,
+        show_plan: bool = False,
+        start_plan: bool = False,
     ) -> None:
         super().__init__()
         self._app_ref = app_ref
         self.exercise_id = exercise_id
         self._open_picker = open_picker
-        self._review_source = review_source
+        self._initial_review = review_source
+        self._show_plan = show_plan
+        self._start_plan = start_plan
+        self._plan_key: str | None = None
+        self._review_source: str | None = None
         self._review_ids: list[str] = []
         self._hint_level = 0
         self._revision = 0
@@ -180,11 +202,15 @@ class ExerciseScreen(Screen):
         yield Shortcuts()
 
     def on_mount(self) -> None:
-        if self._review_source:
-            self._start_review((self._review_source, self.exercise_id))
+        if self._initial_review:
+            self._start_review((self._initial_review, self.exercise_id))
+        elif self._start_plan:
+            self._load_plan_item()
         else:
-            self.load_exercise(self.exercise_id)
-        if self._open_picker:
+            self.load_exercise(self.exercise_id, remember=not self._show_plan)
+        if self._show_plan:
+            self.call_after_refresh(self.action_plan)
+        elif self._open_picker:
             self.call_after_refresh(self.action_topic_picker)
 
     @property
@@ -221,7 +247,12 @@ class ExerciseScreen(Screen):
     def _advance(self) -> None:
         self._advance_timer = None
         if self.app.screen is self and self._next_id is not None and not self._paused:
-            self.load_exercise(self._next_id, reviewing=bool(self._review_source))
+            if self._plan_key:
+                self._load_plan_item()
+            else:
+                self.load_exercise(
+                    self._next_id, review=self._review_source, queue=self._review_ids
+                )
 
     def _stop_timer(self) -> None:
         if self._advance_timer is not None:
@@ -252,7 +283,19 @@ class ExerciseScreen(Screen):
             self._debounce_timer.stop()
             self._debounce_timer = None
 
-    def load_exercise(self, exercise_id: str, *, reviewing: bool = False) -> None:
+    @property
+    def _is_copy(self) -> bool:
+        return self._review_source == "due" or self._plan_key == "review"
+
+    def load_exercise(
+        self,
+        exercise_id: str,
+        *,
+        review: str | None = None,
+        queue: list[str] | None = None,
+        plan: str | None = None,
+        remember: bool = True,
+    ) -> None:
         app = self._app_ref
         exercise = app.manifest.exercise(exercise_id)
         app.refresh_state()
@@ -264,20 +307,29 @@ class ExerciseScreen(Screen):
 
         self._cancel_pending()
         self.save_edits()
+        try:
+            if review == "due" or plan == "review":
+                source = review_starter(exercise)
+            else:
+                source = exercise.path(app.workspace).read_text(encoding="utf-8")
+        except (ValueError, OSError) as error:
+            if not self.editor.text:
+                self.app.exit(message=str(error))
+            else:
+                self.notify(str(error), severity="error")
+            return
         self.exercise_id = exercise_id
-        if not reviewing:
-            self._review_source = None
-            self._review_ids = []
+        self._review_source = review
+        self._review_ids = queue or []
+        self._plan_key = plan
+        if remember and not review and not self._is_copy:
             app.state.set_current(exercise_id)
             app.state.save()
 
-        source = exercise.path(app.workspace).read_text(encoding="utf-8")
         # 打开、切题、重置都不应执行学员代码或增加打卡次数。
         with self.editor.prevent(TextArea.Changed):
             self.editor.load_text(source)
         self.editor.border_title = Text(f"{exercise.id}.py")
-        level = f"{exercise.difficulty}  ·  " if exercise.difficulty else ""
-        self.editor.border_subtitle = Text(f"{level}Python  ·  4 空格")
         self.editor.focus()
         self._update_title()
         self.result_panel.show_result(
@@ -287,6 +339,8 @@ class ExerciseScreen(Screen):
             if has_not_done_marker(source)
             else "停笔 2 秒自动检查，也可按 Ctrl+S。",
         )
+        if self._is_copy:
+            self.result_panel.border_subtitle = "独立副本 · 离开即丢弃草稿，原答案不变"
         self._hint_level = 0
         self.hint_panel.display = False
         self.hint_panel.update("")
@@ -296,6 +350,11 @@ class ExerciseScreen(Screen):
         exercise = app.manifest.exercise(self.exercise_id)
         topic = next(t for t in app.manifest.topics if t.id == exercise.topic)
         stats = app.state.stats(app.manifest)
+        level = f"{exercise.difficulty}  ·  " if exercise.difficulty else ""
+        mode = "独立副本" if self._is_copy else "Python  ·  4 空格"
+        self.editor.border_subtitle = Text(
+            f"{level}{app.state.mastery(exercise.id)}  ·  {mode}"
+        )
         title = Text()
         title.append(" >_ 敲码 ", "bold #0b1322 on #53dfc2")
         if self.size.width >= 66:
@@ -305,14 +364,20 @@ class ExerciseScreen(Screen):
             title.append("  ★", "#ffc474")
         if exercise.id in app.state.mistakes:
             title.append("  错题", "#ff8e9e")
-        if self._review_source:
+        if self._plan_key:
+            key = self._plan_key
+            count = app.state.daily_counts()[key]
+            target = app.state.daily_goals[key]
+            self._append_mode(
+                title, f"今日计划 · {GOALS[key]} {count}/{target}", "#87bfff"
+            )
+        elif self._review_source:
             name = ReviewModal.SOURCES[self._review_source]
-            if self._review_source != "targeted":
+            if self._review_source not in ("targeted", "due"):
                 name += "复习"
             index = self._review_ids.index(exercise.id) + 1
-            title.append(
-                f"  {name} {index}/{len(self._review_ids)}   F8 续学",
-                "bold #ffc474",
+            self._append_mode(
+                title, f"{name} {index}/{len(self._review_ids)}", "#ffc474"
             )
         elif self.has_class("wide"):
             right = (
@@ -331,6 +396,11 @@ class ExerciseScreen(Screen):
                 app.manifest, app.state, stats, topic.id
             )
 
+    def _append_mode(self, title: Text, mode: str, color: str) -> None:
+        text = f"{mode}   F8 续学"
+        gap = "   " if title.cell_len + cell_len(text) + 5 <= self.size.width else "\n "
+        title.append(gap + text, f"bold {color}")
+
     # ---- 判题 ----
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
@@ -348,10 +418,14 @@ class ExerciseScreen(Screen):
         self._cancel_pending()
         self.save_edits()
         self.result_panel.show_result("ready", "检查中", "正在运行你的代码…")
-        self._run_check_worker(self.exercise_id, self._revision)
+        draft = self.editor.text if self._is_copy else None
+        self._run_check_worker(self.exercise_id, self._revision, draft)
 
     def save_edits(self) -> None:
         if not self._dirty:
+            return
+        if self._is_copy:
+            self._dirty = False
             return
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
@@ -359,9 +433,16 @@ class ExerciseScreen(Screen):
         self._dirty = False
 
     @work(thread=True, exclusive=True, group="check")
-    def _run_check_worker(self, exercise_id: str, revision: int) -> None:
+    def _run_check_worker(
+        self, exercise_id: str, revision: int, draft: str | None
+    ) -> None:
         app = self._app_ref
-        result = run_check(app.workspace, app.manifest.exercise(exercise_id))
+        exercise = app.manifest.exercise(exercise_id)
+        result = (
+            check_review(app.workspace, exercise, draft)
+            if draft is not None
+            else run_check(app.workspace, exercise)
+        )
         self.app.call_from_thread(self._apply_result, revision, result)
 
     def _apply_result(self, revision: int, result: CheckResult) -> None:
@@ -376,7 +457,12 @@ class ExerciseScreen(Screen):
             before = app.state.stats(app.manifest).achievements
             was_done = app.state.is_done(self.exercise_id)
             corrected = self.exercise_id in app.state.mistakes
-            app.state.record_result(self.exercise_id, result.status)
+            app.state.record_result(
+                self.exercise_id,
+                result.status,
+                review=self._is_copy,
+                difficulty=app.manifest.exercise(self.exercise_id).difficulty,
+            )
             app.state.save()
             self._update_title()
             badges = [
@@ -386,7 +472,7 @@ class ExerciseScreen(Screen):
             ]
 
         if result.passed:
-            self._show_success(was_done, corrected, badges)
+            self._show_success(result, was_done, corrected, badges)
         else:
             self._show_problem(result, badges)
         self.query_one("#panels", VerticalScroll).scroll_end(animate=False)
@@ -399,7 +485,10 @@ class ExerciseScreen(Screen):
         else:
             heading = "再试一次 · 已记入错题本"
         problem, _, advice = result.message.partition("\n")
-        message = Text(problem)
+        message = format_cases(result) if result.cases else Text()
+        if message:
+            message.append("\n")
+        message.append(problem, "not bold")
         if advice:
             message.append("\n建议  ", "bold #87bfff")
             message.append(advice)
@@ -407,7 +496,9 @@ class ExerciseScreen(Screen):
             message.append(f"\n★  解锁成就 · {badge}", "bold #ffc474")
         self.result_panel.show_result(result.status, heading, message)
 
-    def _show_success(self, was_done: bool, corrected: bool, badges: list[str]) -> None:
+    def _show_success(
+        self, result: CheckResult, was_done: bool, corrected: bool, badges: list[str]
+    ) -> None:
         app = self._app_ref
         stats = app.state.stats(app.manifest)
         exercise = app.manifest.exercise(self.exercise_id)
@@ -417,7 +508,11 @@ class ExerciseScreen(Screen):
             heading = "错题订正"
         if done == total and not was_done:
             heading = "课题通关"
-        if stats.completed == stats.total and not self._review_source:
+        if (
+            stats.completed == stats.total
+            and not self._review_source
+            and not self._is_copy
+        ):
             heading = "全课通关"
         message = Text()
         message.append("✓ 全部检查通过", "bold #53dfc2")
@@ -426,10 +521,29 @@ class ExerciseScreen(Screen):
         )
         if corrected:
             message.append("   已移出错题本", "#53dfc2")
+        if result.cases:
+            message.append("\n")
+            message.append_text(format_cases(result))
+        due = app.state.due_date(self.exercise_id)
+        mastery = app.state.mastery(self.exercise_id)
+        message.append(f"\n{mastery}   ·   下次复习 {due or '待安排'}", "#87bfff")
         if badges:
             message.append("\n★ 解锁成就   " + "  ·  ".join(badges), "bold #ffc474")
 
-        if self._review_source:
+        if self._plan_key:
+            item = next_item(app.state, app.manifest)
+            if item:
+                self._next_id = item[1].id
+            else:
+                counts = app.state.daily_counts()
+                met = all(
+                    counts[key] >= goal for key, goal in app.state.daily_goals.items()
+                )
+                tip = "今日计划已完成！" if met else "当前没有可安排的题目。"
+                message.append(
+                    f"\n{tip}  Ctrl+G 查看计划  ·  F4 自由选课", "bold #87bfff"
+                )
+        elif self._review_source:
             index = self._review_ids.index(self.exercise_id)
             if index + 1 == len(self._review_ids):
                 message.append(
@@ -471,6 +585,7 @@ class ExerciseScreen(Screen):
         self.hint_panel.display = self._hint_level > 0
         if not self._hint_level:
             return
+        self._record_help(min(self._hint_level, 2))
         action = "下一条" if self._hint_level < len(hints) else "收起"
         if len(hints) == 2 and has_reference(exercise):
             label = "想一想" if self._hint_level == 1 else "知识点"
@@ -488,6 +603,11 @@ class ExerciseScreen(Screen):
         self.hint_panel.update(Text(hints[self._hint_level - 1]))
         self.query_one("#panels", VerticalScroll).scroll_home(animate=False)
 
+    def _record_help(self, level: int) -> None:
+        state = self._app_ref.refresh_state()
+        state.record_help(self.exercise_id, level)
+        state.save()
+
     def action_reference(self) -> None:
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
@@ -497,14 +617,21 @@ class ExerciseScreen(Screen):
         elif not has_reference(exercise):
             self.notify("该题没有内置参考解答。")
         else:
+            self._record_help(3)
             self.app.push_screen(ReferenceModal(exercise))
 
     def action_reset(self) -> None:
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
-        reset_exercise(app.workspace, exercise)
+        if not self._is_copy:
+            reset_exercise(app.workspace, exercise)
         self._dirty = False
-        self.load_exercise(self.exercise_id, reviewing=bool(self._review_source))
+        self.load_exercise(
+            self.exercise_id,
+            review=self._review_source,
+            queue=self._review_ids,
+            plan=self._plan_key,
+        )
         self.notify("已重置为原始题目。")
 
     def action_favorite(self) -> None:
@@ -513,6 +640,35 @@ class ExerciseScreen(Screen):
         state.save()
         self._update_title()
         self.notify("已收藏 · F7 查看收藏夹" if added else "已取消收藏")
+
+    def action_handbook(self) -> None:
+        topic = self._app_ref.manifest.exercise(self.exercise_id).topic
+        self.app.push_screen(HandbookModal(topic))
+
+    def action_plan(self) -> None:
+        self.app.push_screen(PlanModal(self._app_ref), self._on_plan)
+
+    def _on_plan(self, choice: str | None) -> None:
+        if choice == "start":
+            self._load_plan_item()
+        elif choice == "map":
+            self.action_topic_picker()
+        elif choice == "stats":
+            self.action_stats()
+
+    def _load_plan_item(self) -> None:
+        app = self._app_ref
+        item = next_item(app.refresh_state(), app.manifest)
+        if not item:
+            self._cancel_advance()
+            if not self.editor.text:
+                self.load_exercise(self.exercise_id, remember=False)
+            self.action_plan()
+            return
+        key, exercise = item
+        if self._plan_key == key and self.exercise_id == exercise.id:
+            return  # 查看计划后继续编辑当前副本。
+        self.load_exercise(exercise.id, plan=key)
 
     def action_stats(self) -> None:
         self._app_ref.refresh_state()
@@ -534,9 +690,9 @@ class ExerciseScreen(Screen):
             self.notify("这道题已不在复习列表中。")
             return
         # 固定本轮顺序，避免通过后从错题本移出导致跳题。
-        self._review_source = source
-        self._review_ids = ids[ids.index(exercise_id) :]
-        self.load_exercise(exercise_id, reviewing=True)
+        self.load_exercise(
+            exercise_id, review=source, queue=ids[ids.index(exercise_id) :]
+        )
 
     def action_resume_course(self) -> None:
         app = self._app_ref

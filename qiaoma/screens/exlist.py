@@ -117,6 +117,8 @@ def format_exercise_line(
             difficulty_width - cell_len(level)
         )
     line = f"{mark}  [#87bfff]{code}[/]  {badge}{escape(exercise.title)}"
+    if state.is_done(exercise.id) and exercise.id not in state.mistakes:
+        line += f"  [#53dfc2]{state.mastery(exercise.id)}[/]"
     if exercise.id in state.favorites:
         line += "  [#ffc474]★[/]"
     if exercise.id in state.mistakes:

@@ -95,3 +95,30 @@ def test_can_resume_after_interruption(old, monkeypatch):
     assert len(load_manifest(old).exercises) == 280
     assert upgrade.update_course(old) == (13, 1)
     assert len(load_manifest(old).exercises) == 293
+
+
+def test_v08_standard_manifest_with_edits(old, capsys, tmp_path):
+    (old / "info.toml").write_bytes((packaged_curriculum() / "info.toml").read_bytes())
+    folder = old / "checks/variables"
+    folder.mkdir()
+    path = folder / "variables01.py"
+    path.write_bytes(
+        (
+            'assert isinstance(balance, (int, float)), "balance 应该是一个数字"\r\n'
+            'assert abs(balance - 37.5) < 1e-9, f"余额应该是 50 - 12.5 = 37.5，而不是 {balance}"\r\n'
+        ).encode()
+    )
+    (folder / "variables02.py").write_bytes(b"# instructor custom check")
+    before = snapshot(old)
+    main(["-w", str(old), "update-course"])
+    assert "更新 1" in capsys.readouterr().out
+    assert (
+        path.read_bytes()
+        == (packaged_curriculum() / "checks/variables/variables01.py").read_bytes()
+    )
+    after = snapshot(old)
+    assert [key for key in before if before[key] != after[key]] == [
+        path.relative_to(old)
+    ]
+    assert upgrade.update_course(old) == (0, 0)
+    assert snapshot(old) == after

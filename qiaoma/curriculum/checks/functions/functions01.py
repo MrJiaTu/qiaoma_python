@@ -1,2 +1,10 @@
-assert fee == 14, f"2 公斤运费是 14，而不是 {fee}"
-assert shipping_fee(0) == 8, "0 公斤应收首重 8 元"
+_check_cases(
+    "fee",
+    [
+        ("两公斤快递", None, 14),
+        ("零重量", (0,), 8),
+        ("半公斤快递", (0.5,), 9.5),
+    ],
+    "让 shipping_fee 根据传入的重量计算并返回运费。即使重量为零，也收 8 元基础运费。",
+    function="shipping_fee",
+)

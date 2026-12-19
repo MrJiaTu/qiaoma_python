@@ -1,2 +1,9 @@
-assert isinstance(shipping, (int, float)), "shipping 应该是一个数字"
-assert abs(shipping - 14.9) < 1e-9, f"运费应该是 8 + 2.3×3 = 14.9，而不是 {shipping}"
+_check_cases(
+    "shipping",
+    [
+        ("普通包裹", None, 14.9),
+        ("整数重量", {"weight_kg": "4"}, 20),
+        ("轻小包裹", {"weight_kg": "0.25"}, 8.75),
+    ],
+    "先把重量字符串转成数字，再按每公斤 3 元计费，别忘了 8 元基础运费。",
+)

@@ -1,1 +1,10 @@
-assert lowest == 179 and highest == 209, f"应返回 (179, 209)：{(lowest, highest)}"
+_check_cases(
+    ("lowest", "highest"),
+    [
+        ("四家报价", None, (179, 209)),
+        ("单家报价", ([72],), (72, 72)),
+        ("最低价在前", ([23, 56, 49],), (23, 56)),
+    ],
+    "price_range 应按最低价、最高价的顺序返回两个值。报价顺序可能变化。",
+    function="price_range",
+)

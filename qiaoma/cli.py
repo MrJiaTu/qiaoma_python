@@ -2,7 +2,11 @@
 
 用法::
 
-    qiaoma                     # 打开做题界面
+    qiaoma                     # 打开今日计划
+    qiaoma learn               # 直接续学
+    qiaoma plan --start        # 按计划练习
+    qiaoma guide variables     # 查看变量与类型手册
+    qiaoma review due --start  # 在独立副本中复习
     qiaoma init --path <dir>   # 创建学习工作区
     qiaoma update-course       # 更新课程清单并添加实战练习
     qiaoma update-checks       # 更新未被修改的原版判题文件
@@ -40,6 +44,7 @@ from .core.runner import run_check
 from .core.state import State
 from .core.upgrade import update_checks, update_course
 from .core.workspace import find_workspace, init_workspace
+from .widgets.cases import format_cases
 
 console = Console()
 
@@ -82,6 +87,10 @@ def _cmd_update_course(args: argparse.Namespace) -> None:
             f"课程已升级 · 新增 {added} 道实战练习，更新 {updated} 份原版题面或检查。"
         )
         console.print("答案和学习记录已保留。按 F4 进入实战轨道。")
+    elif updated:
+        console.print(
+            f"课程已升级 · 更新 {updated} 份原版题面或检查。答案和学习记录已保留。"
+        )
     else:
         console.print("课程已是最新版。")
 
@@ -139,11 +148,48 @@ def _cmd_next(args: argparse.Namespace) -> None:
 
 
 def _cmd_stats(args: argparse.Namespace) -> None:
-    from .widgets.stats import format_stats
+    from .widgets.stats import format_report, format_stats
 
     workspace = _require_workspace(args.workspace)
-    stats = State.load(workspace).stats(load_manifest(workspace))
-    console.print(format_stats(stats))
+    state = State.load(workspace)
+    manifest = load_manifest(workspace)
+    console.print(format_stats(state.stats(manifest)))
+    console.print(format_report(state, manifest))
+
+
+def _cmd_guide(args: argparse.Namespace) -> None:
+    from .core.handbook import format_lesson, handbook
+
+    if args.topic:
+        if args.topic not in handbook():
+            console.print("未找到该课题。运行 qiaoma guide 查看目录。")
+            raise SystemExit(1)
+        console.print(format_lesson(args.topic))
+        return
+    console.print("知识手册 · qiaoma guide 课题编号", style="bold cyan")
+    for key, lesson in handbook().items():
+        console.print(Text(f"{key:<20} {lesson.topic.name}"))
+
+
+def _cmd_plan(args: argparse.Namespace) -> None:
+    from .core.plan import format_plan, next_item, set_goals
+
+    workspace = _require_workspace(args.workspace)
+    state = State.load(workspace)
+    manifest = load_manifest(workspace)
+    try:
+        set_goals(state, new=args.new, review=args.review, challenge=args.challenge)
+    except ValueError as error:
+        console.print(Text(str(error), style="red"))
+        raise SystemExit(1) from error
+    if args.start and next_item(state, manifest):
+        from .app import QiaomaApp
+
+        QiaomaApp(workspace, start_plan=True).run()
+        return
+    console.print(format_plan(state, manifest, width=min(console.width, 68)))
+    if next_item(state, manifest):
+        console.print("按计划练习 · qiaoma plan --start")
 
 
 def _cmd_review(args: argparse.Namespace) -> None:
@@ -152,6 +198,9 @@ def _cmd_review(args: argparse.Namespace) -> None:
     manifest = load_manifest(workspace)
     exercises = state.review_exercises(manifest, args.source)
     mistakes = args.source == "mistakes"
+    if not exercises and args.source == "due":
+        console.print("今天没有到期的题目。")
+        return
     if not exercises and args.source == "targeted":
         console.print("暂时没有专项练习。有错题后会根据出错次数和课题推荐。")
         return
@@ -168,12 +217,20 @@ def _cmd_review(args: argparse.Namespace) -> None:
         QiaomaApp(workspace, review_source=args.source).run()
         return
 
-    title = {"mistakes": "错题本", "favorites": "收藏夹", "targeted": "专项练习"}[
-        args.source
-    ]
+    title = {
+        "due": "到期复习",
+        "mistakes": "错题本",
+        "favorites": "收藏夹",
+        "targeted": "专项练习",
+    }[args.source]
     console.print(f"[bold]{title} · {len(exercises)} 题[/bold]")
     for exercise in exercises:
         row = Text(f"{exercise.id}  {exercise.title}")
+        if args.source == "due":
+            due = state.due_date(exercise.id)
+            row.append(
+                f"  ·  {state.mastery(exercise.id)}  ·  {due or '待安排'}", "cyan"
+            )
         if args.source == "targeted":
             row.append(
                 f"  ·  {state.recommendation_reason(manifest, exercise)}", "cyan"
@@ -208,10 +265,12 @@ def _cmd_favorite(args: argparse.Namespace) -> None:
 
 
 def _cmd_hint(args: argparse.Namespace) -> None:
-    _, _, exercise = _require_exercise(args)
+    _, state, exercise = _require_exercise(args)
     label = f"  ·  {exercise.difficulty}" if exercise.difficulty else ""
     console.print(Text(f"{exercise.id} {exercise.title}{label}", style="bold"))
     if args.level == 3 and has_reference(exercise):
+        state.record_help(exercise.id, 3)
+        state.save()
         console.print("3 / 3  参考解答 · 只读", style="bold cyan")
         console.print(Text(reference_code(exercise)), soft_wrap=True)
         return
@@ -224,9 +283,11 @@ def _cmd_hint(args: argparse.Namespace) -> None:
         console.print(f"提示级别应在 1 到 {count} 之间。")
         raise SystemExit(1)
     for i, hint in enumerate(exercise.hints[:level], 1):
+        state.record_help(exercise.id, min(i, 2))
         line = Text(f"提示 {i}: ", style="dim")
         line.append(hint, style="not dim")
         console.print(line)
+    state.save()
     if level < count:
         console.print(
             f"下一条：qiaoma hint {exercise.id} --level {level + 1}", markup=False
@@ -242,9 +303,15 @@ def _cmd_run(args: argparse.Namespace) -> None:
     result = run_check(workspace, exercise)
     if result.counts_as_attempt:
         state = State.load(workspace)
-        state.record_result(exercise.id, result.status)
+        state.record_result(exercise.id, result.status, difficulty=exercise.difficulty)
         state.save()
     styles = {"passed": "green", "failed": "red", "blocked": "yellow"}
+    if result.cases:
+        console.print(format_cases(result))
+    if result.passed:
+        console.print(
+            f"{state.mastery(exercise.id)}  ·  下次复习 {state.due_date(exercise.id) or '待安排'}"
+        )
     # 判题消息含学员代码输出，按纯文本渲染
     console.print(Text(result.message, style=styles[result.status]))
     if result.counts_as_attempt and not result.passed:
@@ -269,7 +336,7 @@ def _cmd_tui(args: argparse.Namespace, picker: bool) -> None:
     workspace = _require_workspace(args.workspace)
     from .app import QiaomaApp
 
-    QiaomaApp(workspace, start_with_picker=picker).run()
+    QiaomaApp(workspace, start_with_picker=picker, show_plan=args.command is None).run()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -297,6 +364,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_course = sub.add_parser("update-course", help="升级标准课程，保留答案和学习进度")
     p_course.set_defaults(func=_cmd_update_course)
 
+    p_learn = sub.add_parser("learn", help="跳过计划，直接续学")
+    p_learn.set_defaults(func=lambda a: _cmd_tui(a, picker=False))
+
+    p_plan = sub.add_parser("plan", help="查看或调整今日学习计划")
+    for key, name in (("new", "新题"), ("review", "复习"), ("challenge", "挑战")):
+        p_plan.add_argument("--" + key, type=int, help=f"{name}目标 0–99，0 关闭")
+    p_plan.add_argument("--start", action="store_true", help="按计划开始练习")
+    p_plan.set_defaults(func=_cmd_plan)
+
+    p_guide = sub.add_parser("guide", help="查看知识手册目录或指定课题")
+    p_guide.add_argument("topic", nargs="?", help="课题编号，例如 variables")
+    p_guide.set_defaults(func=_cmd_guide)
+
     p_topics = sub.add_parser("topics", help="打开交互式课程地图")
     p_topics.set_defaults(func=lambda a: _cmd_tui(a, picker=True))
 
@@ -319,10 +399,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_review = sub.add_parser("review", help="复习错题、收藏或专项练习")
     p_review.add_argument(
         "source",
-        choices=["mistakes", "favorites", "targeted"],
+        choices=["mistakes", "favorites", "targeted", "due"],
         nargs="?",
         default="mistakes",
-        help="mistakes 错题本（默认），favorites 收藏夹，targeted 专项练习",
+        help="mistakes 错题本（默认），favorites 收藏夹，targeted 专项练习，due 到期复习",
     )
     p_review.add_argument("--start", action="store_true", help="在终端中开始复习")
     p_review.set_defaults(func=_cmd_review)

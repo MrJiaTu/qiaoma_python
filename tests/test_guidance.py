@@ -31,7 +31,10 @@ def test_hint_cli_keeps_solution_separate_and_obeys_locks(course, capsys):
         main([*args, "variables02", "--level", "3"])
     out = capsys.readouterr().out
     assert "未解锁" in out and "birth_year" not in out
-    assert not (course / "state.json").exists()
+    state = State.load(course)
+    assert state.help_counts(ex.id) == (1, 1, 1)
+    assert state.help_counts("variables02") == (0, 0, 0)
+    assert state.stats(load_manifest(course)).attempts == 0
     assert not (course / "solutions").exists()
 
 
@@ -76,6 +79,7 @@ async def test_reference_is_read_only_and_preserves_editor_and_history(course):
         await pilot.press("x", "end", "escape")
         assert screen is app.screen and screen.editor.text == before
         assert app.state.stats(app.manifest).attempts == 0
+        assert app.state.help_counts("practice01") == (1, 1, 1)
         assert not app.state.completed
         assert (
             app.manifest.exercise("practice01").path(course).read_text(encoding="utf-8")
