@@ -1,4 +1,4 @@
-"""学习统计与错题、收藏复习入口。"""
+"""学习统计与错题、收藏、专项练习入口。"""
 
 from __future__ import annotations
 
@@ -50,6 +50,9 @@ class StatsModal(ModalScreen[None]):
         self._favorites = len(
             app_ref.state.review_exercises(app_ref.manifest, "favorites")
         )
+        self._targeted = len(
+            app_ref.state.review_exercises(app_ref.manifest, "targeted")
+        )
 
     def compose(self) -> ComposeResult:
         with VerticalScroll() as frame:
@@ -57,6 +60,7 @@ class StatsModal(ModalScreen[None]):
             yield Static(id="stats-summary")
             yield Static(
                 f"错题本 [bold]{self._mistakes}[/]  收藏夹 [bold]{self._favorites}[/]"
+                f"  专项练习 [bold]{self._targeted}[/]"
                 "  返回后按 F7 复习",
                 id="stats-review",
             )
@@ -76,7 +80,7 @@ class StatsModal(ModalScreen[None]):
 
 
 class ReviewModal(ModalScreen[tuple[str, str] | None]):
-    """从当前可访问的错题或收藏中选择复习起点。"""
+    """从当前可访问的复习清单中选择起点。"""
 
     DEFAULT_CSS = """
     ReviewModal { align: center middle; background: #0b1322 85%; }
@@ -103,12 +107,20 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
         text-style: bold;
     }
     ReviewModal OptionList > .option-list--option-disabled { color: #a2b8d2; }
+    ReviewModal.targeted > Vertical { height: 90%; max-height: 20; }
+    ReviewModal.compact > Vertical { padding: 0 1; height: 92%; }
+    ReviewModal.compact OptionList { margin: 0; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("tab,shift+tab", "switch_source", "切换列表", priority=True),
+        Binding("tab", "switch_source(1)", "下一列表", priority=True),
+        Binding("shift+tab", "switch_source(-1)", "上一列表", priority=True),
         ("escape", "cancel", "返回"),
     ]
-    SOURCES: ClassVar[dict[str, str]] = {"mistakes": "错题本", "favorites": "收藏夹"}
+    SOURCES: ClassVar[dict[str, str]] = {
+        "mistakes": "错题本",
+        "favorites": "收藏夹",
+        "targeted": "专项练习",
+    }
 
     def __init__(self, app_ref: QiaomaApp) -> None:
         super().__init__()
@@ -116,25 +128,32 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             key: app_ref.state.review_exercises(app_ref.manifest, key)
             for key in self.SOURCES
         }
+        self._reasons = {
+            ex.id: app_ref.state.recommendation_reason(app_ref.manifest, ex)
+            for ex in self._queues["targeted"]
+        }
         self.source = next((k for k in self.SOURCES if self._queues[k]), "mistakes")
 
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static(id="review-tabs")
             yield OptionList()
-            yield Static(
-                "[#a2b8d2]Tab 切换列表    ↑↓ 选题    Enter 从这里复习    Esc 返回[/]"
-            )
+            yield Static("[#a2b8d2]Tab 切换   ↑↓ 选题   Enter 开始   Esc 返回[/]")
 
     def on_mount(self) -> None:
         self._show_source()
 
-    def action_switch_source(self) -> None:
-        self.source = "favorites" if self.source == "mistakes" else "mistakes"
+    def on_resize(self, event: Resize) -> None:
+        self.set_class(event.size.width < 64 or event.size.height < 20, "compact")
+        self._update_tabs()
+
+    def action_switch_source(self, step: int) -> None:
+        sources = tuple(self.SOURCES)
+        self.source = sources[(sources.index(self.source) + step) % len(sources)]
         self._show_source()
 
-    def _show_source(self) -> None:
-        tabs = Text("复习    ", style="bold")
+    def _update_tabs(self) -> None:
+        tabs = Text("" if self.has_class("compact") else "复习    ", style="bold")
         for key, name in self.SOURCES.items():
             label = f" {name} {len(self._queues[key])} "
             tabs.append(
@@ -142,21 +161,29 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             )
             tabs.append("  ")
         self.query_one("#review-tabs", Static).update(tabs)
+
+    def _show_source(self) -> None:
+        self.set_class(self.source == "targeted", "targeted")
+        self._update_tabs()
         exercises = self._queues[self.source]
         choices = self.query_one(OptionList)
         choices.clear_options()
         if exercises:
-            choices.add_options(
-                Option(Text(f"{ex.id}   {ex.title}"), id=ex.id) for ex in exercises
-            )
+            options = []
+            for ex in exercises:
+                label = Text(f"{ex.id}   {ex.title}")
+                if self.source == "targeted":
+                    label.append(f"\n  ↳ {self._reasons[ex.id]}")
+                options.append(Option(label, id=ex.id))
+            choices.add_options(options)
             choices.highlighted = 0
         else:
-            message = (
-                "暂无错题。检查失败的题目会出现在这里，通过后自动移出。"
-                if self.source == "mistakes"
-                else "还没有收藏。做题时按 F6 即可收藏当前题目。"
-            )
-            choices.add_option(Option(message, disabled=True))
+            messages = {
+                "mistakes": "暂无错题。检查失败的题目会出现在这里，通过后自动移出。",
+                "favorites": "还没有收藏。做题时按 F6 即可收藏当前题目。",
+                "targeted": "暂无推荐。练习后会根据出错次数和课题推荐最多 5 道题。",
+            }
+            choices.add_option(Option(messages[self.source], disabled=True))
         choices.focus()
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:

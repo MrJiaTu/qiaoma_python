@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import BindingType
+from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView
 
@@ -52,7 +54,6 @@ class TopicPickerScreen(ModalScreen[str | None]):
     DEFAULT_CSS = """
     TopicPickerScreen { align: center middle; background: #0b1322 85%; }
     TopicPickerScreen #tracks { text-align: center; }
-    TopicPickerScreen CoursePanel.narrow #tracks { width: 30; max-width: 100%; }
     TopicPickerScreen CoursePanel.narrow .meter { display: none; }
     TopicPickerScreen CoursePanel.narrow #preview { height: 2; }
     TopicPickerScreen #preview { color: #a2b8d2; margin-bottom: 1; }
@@ -108,21 +109,38 @@ class TopicPickerScreen(ModalScreen[str | None]):
     def on_mount(self) -> None:
         self.query_one(ListView).focus()
 
+    def on_resize(self, event: Resize) -> None:
+        self.call_after_refresh(self._update_tracks)
+
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         index = event.list_view.index
         if index is None:
             return
         topic = self._app_ref.manifest.topics[index]
-        tracks = Text()
-        for track, (done, total) in self._track_progress.items():
-            if tracks:
-                tracks.append(" ")
-            style = (
-                "bold #0b1322 on #53dfc2" if track == topic.track else "#a2b8d2"
-            )
-            tracks.append(f" {track} {done}/{total} ", style=style)
-        self.query_one("#tracks", Label).update(tracks)
         self.query_one("#preview", Label).update(Text(topic.description))
+        self._update_tracks()
+
+    def _update_tracks(self) -> None:
+        """窄窗口以整条轨道为单位换行，轨道名和进度始终相邻。"""
+        index = self.query_one(ListView).index
+        if index is None:
+            return
+        topic = self._app_ref.manifest.topics[index]
+        label = self.query_one("#tracks", Label)
+        tracks = Text()
+        used = 0
+        for track, (done, total) in self._track_progress.items():
+            item = f" {track} {done}/{total} "
+            if used and used + 1 + cell_len(item) > label.content_size.width:
+                tracks.append("\n")
+                used = 0
+            elif used:
+                tracks.append(" ")
+                used += 1
+            style = "bold #0b1322 on #53dfc2" if track == topic.track else "#a2b8d2"
+            tracks.append(item, style=style)
+            used += cell_len(item)
+        label.update(tracks)
 
     def action_track(self, step: int) -> None:
         """沿清单中轨道首次出现的顺序循环，跳到目标轨道的首门课。"""
@@ -136,6 +154,9 @@ class TopicPickerScreen(ModalScreen[str | None]):
         listing.index = next(
             i for i, topic in enumerate(topics) if topic.track == target
         )
+        # 给当前轨道的后续课题留出空间，避免它们全部藏在窗口下方。
+        if listing.highlighted_child:
+            listing.scroll_to_center(listing.highlighted_child, animate=False)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if not isinstance(event.item, TopicItem):

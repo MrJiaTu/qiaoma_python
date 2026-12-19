@@ -11,6 +11,8 @@ from tempfile import NamedTemporaryFile
 from .manifest import Exercise, Manifest
 from .stats import LearningStats, summarize
 
+_TARGETED_LIMIT = 5
+
 
 class State:
     """记录进度、打卡和复习清单，调用 save() 后写入工作区。"""
@@ -26,6 +28,7 @@ class State:
         self.current_id = current_id
         self.favorites: set[str] = set()
         self.mistakes: set[str] = set()
+        self.failure_counts: Counter[str] = Counter()
         self._activity: dict[date, Counter[str]] = {}
         self._stamp: tuple[int, int] | None = None
 
@@ -56,6 +59,8 @@ class State:
         state._stamp = stamp
         state.favorites = set(data.get("favorites", []))
         state.mistakes = set(data.get("mistakes", []))
+        # 旧版只有错题集合，无法从每日总量反推出各题错过几次。
+        state.failure_counts = Counter(data.get("failure_counts", {}))
         # 旧工作区没有日期记录，保留完成进度，不补造打卡。
         state._activity = {
             date.fromisoformat(day): Counter(counts)
@@ -70,6 +75,7 @@ class State:
             "current": self.current_id,
             "favorites": sorted(self.favorites),
             "mistakes": sorted(self.mistakes),
+            "failure_counts": self.failure_counts,
             "activity": {
                 day.isoformat(): counts for day, counts in self._activity.items()
             },
@@ -111,16 +117,20 @@ class State:
             self.mistakes.discard(exercise_id)
         elif status == "failed":
             self.mistakes.add(exercise_id)
+            self.failure_counts[exercise_id] += 1
         else:
             raise ValueError(f"未知判题结果：{status}")
         self._activity.setdefault(today or date.today(), Counter())[status] += 1
 
     def stats(self, manifest: Manifest, *, today: date | None = None) -> LearningStats:
+        practice = {t.id for t in manifest.topics if t.track == "实战"}
+        core = [ex.id for ex in manifest.exercises if ex.topic not in practice]
         return summarize(
             self._activity,
             completed=sum(self.is_done(ex.id) for ex in manifest.exercises),
             total=len(manifest.exercises),
             today=today or date.today(),
+            core_complete=bool(practice and core) and self.completed.issuperset(core),
         )
 
     def toggle_favorite(self, exercise_id: str) -> bool:
@@ -134,7 +144,9 @@ class State:
     def review_exercises(
         self, manifest: Manifest, source: str = "mistakes"
     ) -> list[Exercise]:
-        """按课程顺序列出复习题，忽略已移除或锁定的题目。"""
+        """错题和收藏保留课程顺序，专项练习按历史错误推荐。"""
+        if source == "targeted":
+            return self._targeted_exercises(manifest)
         if source not in ("mistakes", "favorites"):
             raise ValueError(f"未知复习清单：{source}")
         ids = self.mistakes if source == "mistakes" else self.favorites
@@ -143,6 +155,52 @@ class State:
             for ex in manifest.exercises
             if ex.id in ids and self.is_unlocked(manifest, ex)
         ]
+
+    def _targeted_exercises(self, manifest: Manifest) -> list[Exercise]:
+        """先订正，再复习反复出错的题，余位按课题各补一道巩固练习。"""
+        priority = []
+        topics: Counter[str] = Counter()
+        for ex in manifest.exercises:
+            count = self.failure_counts[ex.id]
+            pending = ex.id in self.mistakes
+            if not (pending or count) or not self.is_unlocked(manifest, ex):
+                continue
+            # 旧错题只作为排序依据，不写入历史次数。
+            topics[ex.topic] += max(count, 1)
+            if pending or (count >= 2 and self.is_done(ex.id)):
+                priority.append(ex)
+        # 稳定排序，同分时保留课程顺序。
+        priority.sort(
+            key=lambda ex: (ex.id not in self.mistakes, -self.failure_counts[ex.id])
+        )
+        queue = priority[:_TARGETED_LIMIT]
+        for topic, _ in topics.most_common():
+            if len(queue) == _TARGETED_LIMIT:
+                break
+            siblings = (
+                ex
+                for ex in manifest.exercises_for(topic)
+                if ex.id not in self.mistakes
+                and not self.failure_counts[ex.id]
+                and self.is_unlocked(manifest, ex)
+            )
+            # 优先尝试本课题中下一道可做的新题，再选做过的题。
+            extra = min(siblings, key=lambda ex: self.is_done(ex.id), default=None)
+            if extra is not None:
+                queue.append(extra)
+        return queue
+
+    def recommendation_reason(self, manifest: Manifest, exercise: Exercise) -> str:
+        """解释专项练习中这道题为何入选。"""
+        count = self.failure_counts[exercise.id]
+        if exercise.id in self.mistakes:
+            return f"待订正 · 已错 {count} 次" if count else "待订正"
+        if count >= 2:
+            return f"已订正 · 曾错 {count} 次"
+        topic = next(
+            (t.name for t in manifest.topics if t.id == exercise.topic), exercise.topic
+        )
+        return f"同课题巩固 · {topic}"
 
     # ---- 顺序解锁 ----
 

@@ -1,5 +1,6 @@
 """课程地图的轨道导航、进度与题目状态。"""
 
+from dataclasses import replace
 from pathlib import Path
 
 from textual.widgets import Label, ListView
@@ -78,3 +79,75 @@ def test_list_only_marks_unlocked_reviews(workspace: Path):
     assert "★" in free and "错题" in free
     assert "🔒" in locked and "???" in locked
     assert "★" not in locked and "错题" not in locked and "年龄计算" not in locked
+
+
+def _set_difficulties(app):
+    app.manifest.exercises = [
+        replace(ex, difficulty=level)
+        for ex, level in zip(app.manifest.exercises, ("基础", "挑战", "进阶"))
+    ]
+
+
+async def test_f3_filter_hides_locked_and_skips_empty_selection(workspace):
+    app = QiaomaApp(workspace)
+    _set_difficulties(app)
+    async with app.run_test(size=(48, 16)) as pilot:
+        await pilot.press("f3")
+        modal = app.screen
+        listing = modal.query_one(ListView)
+        assert "基础" in str(listing.highlighted_child.query_one(Label).render())
+        locked = str(listing.children[1].query_one(Label).render())
+        assert "挑战" not in locked and "年龄计算" not in locked and "???" in locked
+
+        await pilot.press("shift+tab", "enter")
+        assert app.screen is modal
+        assert "暂无" in str(listing.children[0].query_one(Label).render())
+        await pilot.press("tab", "tab")
+        assert len(listing.children) == 1
+        assert listing.highlighted_child.exercise_id == "variables01"
+        await pilot.press("tab")
+        assert len(listing.children) == 1
+        assert listing.highlighted_child.exercise_id == "strings01"
+        await pilot.press("enter")
+        assert app.screen.exercise_id == "strings01"
+
+
+async def test_filter_disabled_for_legacy_manifest(workspace):
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        await pilot.press("f3", "tab")
+        assert len(app.screen.query_one(ListView).children) == 3
+        assert not app.screen.query("#difficulty-tabs")
+
+
+async def test_f4_sublist_keeps_locks_and_shows_difficulty(workspace):
+    app = QiaomaApp(workspace)
+    _set_difficulties(app)
+    async with app.run_test(size=(48, 16)) as pilot:
+        await pilot.press("f4", "enter", "tab")
+        listing = app.screen.query_one(ListView)
+        assert "基础" in str(listing.highlighted_child.query_one(Label).render())
+        assert len(listing.children) == 2
+        assert "挑战" not in str(listing.children[1].query_one(Label).render())
+
+
+async def test_fifth_track_summary_and_filter_navigation(tmp_path):
+    app = QiaomaApp(init_workspace(tmp_path / "all"))
+    async with app.run_test(size=(48, 16)) as pilot:
+        await pilot.press("f4", "left")
+        listing = app.screen.query_one(ListView)
+        assert listing.highlighted_child.topic_id == "practice"
+        tracks = app.screen.query_one("#tracks", Label)
+        assert "实战 0/13" in str(tracks.render())
+        assert tracks.size.height <= 3 and listing.size.height >= 2
+        await pilot.press("escape", "f3", "shift+tab")
+        await pilot.pause()
+        rows = app.screen.query_one(ListView).children
+        ids = [row.exercise_id for row in rows]
+        grades = next(row for row in rows if row.exercise_id == "grades01")
+        assert grades.size.height >= 2  # 窄屏长标题可换行
+        assert {"ledger01", "grades01", "organizer01"} <= set(ids)
+        assert all(
+            app.state.is_unlocked(app.manifest, app.manifest.exercise(id_))
+            for id_ in ids
+        )

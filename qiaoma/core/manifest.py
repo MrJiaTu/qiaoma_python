@@ -12,22 +12,29 @@ info.toml 结构::
     id = "variables01"
     topic = "variables"
     title = "饭卡找零"
-    hints = ["提示一", "提示二"]
+    difficulty = "基础"
+    hints = ["思考方向", "知识点"]
 
 题目文件与检查文件按镜像路径存放：
 ``exercises/<topic>/<id>.py`` 对应 ``checks/<topic>/<id>.py``。
 """
+
 from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
-from typing import List, Optional
+
+from .workspace import packaged_curriculum
 
 if sys.version_info >= (3, 11):
     import tomllib
 else:  # pragma: no cover - 3.10 回退
     import tomli as tomllib
+
+
+DIFFICULTIES = ("基础", "进阶", "挑战")
 
 
 @dataclass(frozen=True)
@@ -47,7 +54,8 @@ class Exercise:
     id: str
     topic: str
     title: str = ""
-    hints: List[str] = field(default_factory=list)
+    hints: list[str] = field(default_factory=list)
+    difficulty: str = ""
 
     def path(self, workspace: Path) -> Path:
         """学员可编辑的题目文件路径。"""
@@ -62,8 +70,8 @@ class Exercise:
 class Manifest:
     """整个课程的清单。"""
 
-    topics: List[Topic]
-    exercises: List[Exercise]
+    topics: list[Topic]
+    exercises: list[Exercise]
 
     def exercise(self, exercise_id: str) -> Exercise:
         for ex in self.exercises:
@@ -71,7 +79,7 @@ class Manifest:
                 return ex
         raise KeyError(f"找不到题目：{exercise_id}")
 
-    def exercises_for(self, topic_id: str) -> List[Exercise]:
+    def exercises_for(self, topic_id: str) -> list[Exercise]:
         return [ex for ex in self.exercises if ex.topic == topic_id]
 
 
@@ -84,3 +92,22 @@ def load_manifest(workspace: Path) -> Manifest:
     topics = [Topic(**entry) for entry in data.get("topics", [])]
     exercises = [Exercise(**entry) for entry in data.get("exercises", [])]
     return Manifest(topics=topics, exercises=exercises)
+
+
+@lru_cache(maxsize=1)
+def _official_titles() -> dict[tuple[str, str], str]:
+    """只从内置清单定位参考解答，避免误用其他课程中的同名题。"""
+    course = load_manifest(packaged_curriculum())
+    return {(ex.topic, ex.id): ex.title for ex in course.exercises}
+
+
+def has_reference(exercise: Exercise) -> bool:
+    return _official_titles().get((exercise.topic, exercise.id)) == exercise.title
+
+
+def reference_code(exercise: Exercise) -> str:
+    """调用方先检查解锁状态。参考代码只读，绝不写进工作区。"""
+    if not has_reference(exercise):
+        raise ValueError("该题没有内置参考解答。")
+    path = packaged_curriculum() / "solutions" / exercise.topic / f"{exercise.id}.py"
+    return path.read_text(encoding="utf-8").rstrip()

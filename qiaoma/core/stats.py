@@ -38,7 +38,12 @@ def _next_goal(completed: int, total: int, streak: int, best: int) -> str | None
 
 
 def summarize(
-    activity: dict[date, Counter[str]], *, completed: int, total: int, today: date
+    activity: dict[date, Counter[str]],
+    *,
+    completed: int,
+    total: int,
+    today: date,
+    core_complete: bool = False,
 ) -> LearningStats:
     daily = {}
     for day, counts in activity.items():
@@ -61,6 +66,8 @@ def summarize(
     week = (today - timedelta(days=offset) for offset in range(6, -1, -1))
     badges = [name for name, target in _COURSE_GOALS if completed >= target]
     badges.extend(f"连续打卡 {target} 天" for target in _STREAK_GOALS if best >= target)
+    if core_complete:
+        badges.append("主课通关")
     if completed == total > 0:
         badges.append("全课通关")
     return LearningStats(

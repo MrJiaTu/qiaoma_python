@@ -8,16 +8,21 @@ from rich.cells import cell_len
 from rich.markup import escape
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import BindingType
+from textual.binding import Binding, BindingType
 from textual.containers import Vertical
 from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView
 
+from ..core.manifest import DIFFICULTIES
+
 if TYPE_CHECKING:  # pragma: no cover
     from ..app import QiaomaApp
     from ..core.manifest import Exercise, Manifest
     from ..core.state import State
+
+_FILTERS = ("全部", *DIFFICULTIES)
+_COLORS = {"基础": "#53dfc2", "进阶": "#87bfff", "挑战": "#ffc474"}
 
 
 class CoursePanel(Vertical):
@@ -76,25 +81,42 @@ class CoursePanel(Vertical):
 
 
 class ExerciseItem(ListItem):
+    DEFAULT_CSS = """
+    ExerciseItem { height: auto; }
+    ExerciseItem > Label { width: 100%; }
+    """
+
     def __init__(self, exercise_id: str, label: str) -> None:
         super().__init__(Label(Text.from_markup(label)))
         self.exercise_id = exercise_id
 
 
 def format_exercise_line(
-    state: State, manifest: Manifest, exercise: Exercise, *, code_width: int = 0
+    state: State,
+    manifest: Manifest,
+    exercise: Exercise,
+    *,
+    code_width: int = 0,
+    difficulty_width: int = 0,
 ) -> str:
     """全局列表与课题子列表共用；锁定题一律隐藏标题和个人标记。"""
     code = escape(exercise.id) + " " * (code_width - cell_len(exercise.id))
+    badge = " " * (difficulty_width + 2) if difficulty_width else ""
     if not state.is_unlocked(manifest, exercise):
-        return f"[#a2b8d2]🔒 {code}  ???[/]"
+        return f"[#a2b8d2]🔒 {code}  {badge}???[/]"
     if state.is_done(exercise.id):
         mark = "[#53dfc2]✔[/]"
     elif exercise.id == state.current_id:
         mark = "[#ffc474]▶[/]"
     else:
         mark = "[#a2b8d2]·[/]"
-    line = f"{mark}  [#87bfff]{code}[/]  {escape(exercise.title)}"
+    level = exercise.difficulty
+    if level:
+        color = _COLORS.get(level, "#a2b8d2")
+        badge = f"[bold {color}]{escape(level)}[/]  " + " " * (
+            difficulty_width - cell_len(level)
+        )
+    line = f"{mark}  [#87bfff]{code}[/]  {badge}{escape(exercise.title)}"
     if exercise.id in state.favorites:
         line += "  [#ffc474]★[/]"
     if exercise.id in state.mistakes:
@@ -110,29 +132,91 @@ class ExerciseListModal(ModalScreen[str | None]):
 
     DEFAULT_CSS = """
     ExerciseListModal { align: center middle; background: #0b1322 85%; }
+    ExerciseListModal #difficulty-tabs { text-align: center; }
     """
 
-    BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "返回")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("tab", "filter_level(1)", "下一难度", priority=True),
+        Binding("shift+tab", "filter_level(-1)", "上一难度", priority=True),
+        ("escape", "cancel", "返回"),
+    ]
 
     def __init__(self, app_ref: QiaomaApp, topic_id: str | None = None) -> None:
         super().__init__()
         self._app_ref = app_ref
         self.topic_id = topic_id
+        self._filter = 0
+        self._can_filter = topic_id is None and any(
+            ex.difficulty in DIFFICULTIES for ex in app_ref.manifest.exercises
+        )
+
+    def _tabs(self) -> Text:
+        tabs = Text()
+        for i, name in enumerate(_FILTERS):
+            color = _COLORS.get(name, "#53dfc2")
+            style = f"bold #0b1322 on {color}" if i == self._filter else "#a2b8d2"
+            if tabs:
+                tabs.append("  ")
+            tabs.append(f" {name} ", style)
+        return tabs
+
+    def _global_exercises(self, panel: CoursePanel) -> tuple[list[Exercise], int]:
+        app = self._app_ref
+        exercises = app.manifest.exercises
+        if self._filter:
+            level = _FILTERS[self._filter]
+            exercises = [
+                ex
+                for ex in exercises
+                if ex.difficulty == level and app.state.is_unlocked(app.manifest, ex)
+            ]
+            panel.border_title = f"{level} · 已解锁 {len(exercises)} 题"
+        else:
+            panel.border_title = f"全部题目 · {len(exercises)} 题"
+        panel.set_class(len(exercises) <= 8, "topic-list")
+        start = next(
+            (i for i, ex in enumerate(exercises) if ex.id == app.state.current_id), 0
+        )
+        return exercises, start
+
+    def _items(self, exercises: list[Exercise]) -> list[ListItem]:
+        if not exercises:
+            return [ListItem(Label("暂无可练习的题目。"), disabled=True)]
+        app = self._app_ref
+        code_width = max(cell_len(ex.id) for ex in exercises)
+        difficulty_width = max(cell_len(ex.difficulty) for ex in exercises)
+        return [
+            ExerciseItem(
+                ex.id,
+                format_exercise_line(
+                    app.state,
+                    app.manifest,
+                    ex,
+                    code_width=code_width,
+                    difficulty_width=difficulty_width,
+                ),
+            )
+            for ex in exercises
+        ]
+
+    async def action_filter_level(self, step: int) -> None:
+        if not self._can_filter:
+            return
+        self._filter = (self._filter + step) % len(_FILTERS)
+        self.query_one("#difficulty-tabs", Label).update(self._tabs())
+        exercises, start = self._global_exercises(self.query_one(CoursePanel))
+        listing = self.query_one(ListView)
+        await listing.clear()
+        await listing.extend(self._items(exercises))
+        listing.index = start if exercises else None
 
     def compose(self) -> ComposeResult:
         app = self._app_ref
         with CoursePanel() as panel:
             if self.topic_id is None:
-                exercises = app.manifest.exercises
-                panel.border_title = f"全部题目 · {len(exercises)} 题"
-                start = next(
-                    (
-                        i
-                        for i, ex in enumerate(exercises)
-                        if ex.id == app.state.current_id
-                    ),
-                    0,
-                )
+                exercises, start = self._global_exercises(panel)
+                if self._can_filter:
+                    yield Label(self._tabs(), id="difficulty-tabs", classes="heading")
             else:
                 topic = next(t for t in app.manifest.topics if t.id == self.topic_id)
                 exercises = app.manifest.exercises_for(topic.id)
@@ -152,19 +236,10 @@ class ExerciseListModal(ModalScreen[str | None]):
                     ),
                     0,
                 )
-            code_width = max((cell_len(ex.id) for ex in exercises), default=0)
-            items = [
-                ExerciseItem(
-                    ex.id,
-                    format_exercise_line(
-                        app.state, app.manifest, ex, code_width=code_width
-                    ),
-                )
-                for ex in exercises
-            ]
-            yield ListView(*items, initial_index=start)
+            yield ListView(*self._items(exercises), initial_index=start)
+            switch = "[bold #53dfc2]Tab[/] 难度  " if self._can_filter else ""
             yield Label(
-                "[bold #53dfc2]↑↓[/] 选题  [bold #53dfc2]Enter[/] 打开  "
+                f"{switch}[bold #53dfc2]↑↓[/] 选题  [bold #53dfc2]Enter[/] 打开  "
                 "[bold #53dfc2]Esc[/] 返回",
                 classes="guide",
             )

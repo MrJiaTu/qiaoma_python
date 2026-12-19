@@ -1,6 +1,5 @@
 """回归用例：删掉标记不能代替修题，等价写法也应通过。"""
 
-from pathlib import Path
 from shutil import copyfile
 
 import pytest
@@ -10,7 +9,7 @@ from qiaoma.core.runner import run_check
 from qiaoma.core.workspace import packaged_curriculum
 
 EXERCISES = ("strings10", "closures08", "dataclass08", "concurrency09", "algo_dp05")
-SOLUTIONS = Path(__file__).parent / "solutions"
+SOLUTIONS = packaged_curriculum() / "solutions"
 
 
 @pytest.fixture

@@ -15,11 +15,13 @@ from textual.screen import Screen
 from textual.timer import Timer
 from textual.widgets import Static, TextArea
 
+from ..core.manifest import has_reference
 from ..core.reset import reset_exercise
 from ..core.runner import CheckResult, has_not_done_marker, run_check
 from ..widgets.editor import PythonEditor
 from ..widgets.progress import StudySummary
 from .learning import ReviewModal, StatsModal
+from .reference import ReferenceModal
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
@@ -139,6 +141,7 @@ class ExerciseScreen(Screen):
         Binding("f7", "review", "复习", priority=True),
         Binding("f8", "resume_course", "续学", show=False),
         Binding("f9", "hold", "暂停跳题", priority=True, show=False),
+        Binding("ctrl+r", "reference", "参考解答", priority=True, show=False),
         Binding("ctrl+s", "save_and_check", "检查", priority=True),
         Binding("escape", "app.quit", "退出", priority=True),
     ]
@@ -273,13 +276,14 @@ class ExerciseScreen(Screen):
         with self.editor.prevent(TextArea.Changed):
             self.editor.load_text(source)
         self.editor.border_title = Text(f"{exercise.id}.py")
-        self.editor.border_subtitle = "Python  ·  4 空格"
+        level = f"{exercise.difficulty}  ·  " if exercise.difficulty else ""
+        self.editor.border_subtitle = Text(f"{level}Python  ·  4 空格")
         self.editor.focus()
         self._update_title()
         self.result_panel.show_result(
             "ready",
             "开始练习",
-            "修好代码后，删除「我还没做完」标记行。停笔 2 秒自动检查，也可按 Ctrl+S。"
+            "完成后删除「我还没做完」标记行。停笔 2 秒自动检查，也可按 Ctrl+S。"
             if has_not_done_marker(source)
             else "停笔 2 秒自动检查，也可按 Ctrl+S。",
         )
@@ -303,9 +307,11 @@ class ExerciseScreen(Screen):
             title.append("  错题", "#ff8e9e")
         if self._review_source:
             name = ReviewModal.SOURCES[self._review_source]
+            if self._review_source != "targeted":
+                name += "复习"
             index = self._review_ids.index(exercise.id) + 1
             title.append(
-                f"  {name}复习 {index}/{len(self._review_ids)}   F8 续学",
+                f"  {name} {index}/{len(self._review_ids)}   F8 续学",
                 "bold #ffc474",
             )
         elif self.has_class("wide"):
@@ -455,19 +461,43 @@ class ExerciseScreen(Screen):
     # ---- 快捷键动作 ----
 
     def action_toggle_hint(self) -> None:
-        hints = self._app_ref.manifest.exercise(self.exercise_id).hints
+        exercise = self._app_ref.manifest.exercise(self.exercise_id)
+        hints = exercise.hints
         if not hints:
             self.notify("这道题没有提示。")
             return
+        # 连按 F1 只在两层提示间切换、收起。展示解答需要单独按键。
         self._hint_level = (self._hint_level + 1) % (len(hints) + 1)
         self.hint_panel.display = self._hint_level > 0
-        if self._hint_level:
-            action = "下一条" if self._hint_level < len(hints) else "收起"
+        if not self._hint_level:
+            return
+        action = "下一条" if self._hint_level < len(hints) else "收起"
+        if len(hints) == 2 and has_reference(exercise):
+            label = "想一想" if self._hint_level == 1 else "知识点"
+            self.hint_panel.border_title = (
+                f"{self._hint_level} / 3   {label}  ·  F1 {action}"
+            )
+            self.hint_panel.border_subtitle = (
+                "Ctrl+R 查看参考解答" if self._hint_level == 2 else ""
+            )
+        else:
             self.hint_panel.border_title = (
                 f"提示 {self._hint_level}/{len(hints)} · F1 {action}"
             )
-            self.hint_panel.update(Text(hints[self._hint_level - 1]))
-            self.query_one("#panels", VerticalScroll).scroll_home(animate=False)
+            self.hint_panel.border_subtitle = ""
+        self.hint_panel.update(Text(hints[self._hint_level - 1]))
+        self.query_one("#panels", VerticalScroll).scroll_home(animate=False)
+
+    def action_reference(self) -> None:
+        app = self._app_ref
+        exercise = app.manifest.exercise(self.exercise_id)
+        message = app.refresh_state().lock_message(app.manifest, exercise)
+        if message:
+            self.notify(message, severity="error")
+        elif not has_reference(exercise):
+            self.notify("该题没有内置参考解答。")
+        else:
+            self.app.push_screen(ReferenceModal(exercise))
 
     def action_reset(self) -> None:
         app = self._app_ref

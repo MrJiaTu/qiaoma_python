@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Optional
 
 DEFAULT_HOME_NAME = ".qiaoma"
 
@@ -24,6 +23,8 @@ def init_workspace(path: Path) -> Path:
     source = packaged_curriculum()
 
     def copy_preserving(src: Path, dst: Path) -> None:
+        if src.name == "__pycache__":
+            return
         if src.is_dir():
             dst.mkdir(exist_ok=True)
             for child in src.iterdir():
@@ -42,9 +43,9 @@ def _is_workspace(path: Path) -> bool:
 
 
 def find_workspace(
-    start: Optional[Path] = None,
-    fallback_home: Optional[Path] = None,
-) -> Optional[Path]:
+    start: Path | None = None,
+    fallback_home: Path | None = None,
+) -> Path | None:
     """从 start 向上查找工作区；找不到再看默认主目录 ``~/.qiaoma``。"""
     current = Path(start or Path.cwd()).resolve()
     for candidate in [current, *current.parents]:
