@@ -6,6 +6,7 @@
     qiaoma init --path <dir>   # 创建学习工作区
     qiaoma topics              # 打开课题选择器
     qiaoma list                # 查看各课题进度
+    qiaoma next                # 查看下一道可做的题
     qiaoma hint variables01    # 打印某题提示
     qiaoma run variables01     # 运行某题检查
     qiaoma reset variables01 --yes   # 重置某题
@@ -20,6 +21,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from . import __version__
 from .core.manifest import load_manifest
 from .core.reset import reset_exercise
 from .core.runner import run_check
@@ -65,6 +67,17 @@ def _cmd_list(args: argparse.Namespace) -> None:
     console.print(f"总进度：{done_all}/{len(manifest.exercises)}")
 
 
+def _cmd_next(args: argparse.Namespace) -> None:
+    workspace = _require_workspace(args.workspace)
+    exercise = State.load(workspace).resume_exercise(load_manifest(workspace))
+    if exercise is None:
+        console.print("所有题目都已完成，恭喜毕业！")
+        return
+    console.print(Text(f"{exercise.id} {exercise.title}", style="bold"))
+    console.print(Text(str(exercise.path(workspace))), soft_wrap=True)
+    console.print(f"检查：qiaoma run {exercise.id}", markup=False)
+
+
 def _cmd_hint(args: argparse.Namespace) -> None:
     """打印某题的提示；未解锁的题不给任何提示内容。"""
     workspace = _require_workspace(args.workspace)
@@ -103,6 +116,9 @@ def _cmd_run(args: argparse.Namespace) -> None:
         console.print(f"[red]{message}[/red]")
         raise SystemExit(1)
     result = run_check(workspace, exercise)
+    if result.passed and not state.is_done(exercise.id):
+        state.mark_done(exercise.id)
+        state.save()
     styles = {"passed": "green", "failed": "red", "blocked": "yellow"}
     # 判题消息含学员代码输出，按纯文本渲染
     console.print(Text(result.message, style=styles[result.status]))
@@ -143,6 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="qiaoma",
         description="敲码：在终端里手敲 Python 代码学习",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "--workspace", "-w", default=None, help="指定工作区目录（默认自动探测）"
     )
@@ -157,6 +174,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_list = sub.add_parser("list", help="查看学习进度")
     p_list.set_defaults(func=_cmd_list)
+
+    p_next = sub.add_parser("next", help="查看下一道可做的题目和文件路径")
+    p_next.set_defaults(func=_cmd_next)
 
     p_hint = sub.add_parser("hint", help="打印某题的提示")
     p_hint.add_argument("exercise", help="题目编号，例如 variables01")

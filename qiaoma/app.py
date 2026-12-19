@@ -44,18 +44,7 @@ class QiaomaApp(App):
         self._start_with_picker = start_with_picker
 
     def on_mount(self) -> None:
-        current = None
-        if self.state.current_id and not self.state.is_done(self.state.current_id):
-            try:
-                exercise = self.manifest.exercise(self.state.current_id)
-            except KeyError:
-                exercise = None
-            # 锁定题不能直接打开：守卫会让屏幕停在未加载过文件的空界面
-            if exercise is not None and self.state.is_unlocked(
-                self.manifest, exercise
-            ):
-                current = exercise
-        start = current or self.state.first_pending(self.manifest)
+        start = self.state.resume_exercise(self.manifest)
         if start is None:
             self.exit(message="所有题目都已完成，恭喜毕业！")
             return

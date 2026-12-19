@@ -85,10 +85,25 @@ uv run qiaoma init --path ~/qiaoma-workspace
 | `qiaoma topics` | 直接打开课题选择器 |
 | `qiaoma list` | 查看各课题进度 |
 | `qiaoma hint variables01` | 打印某题的提示 |
-| `qiaoma run variables01` | 在命令行跑一次某题的检查 |
+| `qiaoma next` | 查看续做题目的编号、标题、文件路径和检查命令 |
+| `qiaoma run variables01` | 检查答案，通过后保存进度并按顺序解锁 |
+| `qiaoma --version` | 显示当前版本 |
 | `qiaoma reset variables01 --yes` | 把某题重置为原始内容 |
 
 未解锁的题目，`hint` / `run` / `reset` 会被拒（输出提示哪道题挡路，退出码 1）。
+
+## 用自己的编辑器做题（0.2.0 新增）
+
+在学习工作区运行 `qiaoma next`，用编辑器打开输出的文件。修复代码、删除
+`# 我还没做完` 并保存后，运行它给出的检查命令。例如：
+
+```bash
+qiaoma run variables01
+qiaoma next
+```
+
+检查通过后，`qiaoma list` 和下次打开的终端界面都会显示新进度。检查失败不会清除之前的完成记录。
+`next` 和终端界面使用相同的选题规则，优先续做上次打开且仍可做的未完成题，否则按课程顺序选第一道未完成题。
 
 ## 做题界面快捷键
 

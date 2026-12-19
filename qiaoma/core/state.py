@@ -97,6 +97,18 @@ class State:
 
     # ---- 题目导航 ----
 
+    def resume_exercise(self, manifest: Manifest) -> Optional[Exercise]:
+        """优先续做上次打开的未完成题，失效或锁定时按课程顺序选题。"""
+        if self.current_id and not self.is_done(self.current_id):
+            try:
+                current = manifest.exercise(self.current_id)
+            except KeyError:
+                pass
+            else:
+                if self.is_unlocked(manifest, current):
+                    return current
+        return self.first_pending(manifest)
+
     def first_pending(self, manifest: Manifest) -> Optional[Exercise]:
         """按课程顺序返回第一道未完成的题目；全部完成返回 None。"""
         for ex in manifest.exercises:

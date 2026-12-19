@@ -62,3 +62,53 @@ def test_hint_allows_after_predecessor_done(workspace: Path, capsys):
 
     main(argv("-w", str(workspace), "hint", "variables02"))
     assert VARIABLES02_HINT in capsys.readouterr().out
+
+
+def test_run_saves_progress_and_unlocks_next(workspace: Path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["-w", str(workspace), "run", "variables01"])
+    assert exc.value.code == 0
+    assert State.load(workspace).completed == {"variables01"}
+    main(["-w", str(workspace), "hint", "variables02"])
+    assert VARIABLES02_HINT in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("exercise", ["variables02", "strings01"])
+def test_unsuccessful_run_preserves_progress(workspace: Path, exercise):
+    state = State.load(workspace)
+    state.mark_done("variables01")
+    state.set_current("variables02")
+    state.save()
+    with pytest.raises(SystemExit) as exc:
+        main(["-w", str(workspace), "run", exercise])
+    assert exc.value.code == 1
+    saved = State.load(workspace)
+    assert saved.completed == {"variables01"}
+    assert saved.current_id == "variables02"
+
+
+@pytest.mark.parametrize("current, expected", [
+    (None, "variables01"),
+    ("strings01", "strings01"),
+    ("variables02", "variables01"),
+    ("missing", "variables01"),
+])
+def test_next_resumes_only_accessible_exercises(workspace: Path, capsys, current, expected):
+    state = State.load(workspace)
+    state.current_id = current
+    state.save()
+    main(["-w", str(workspace), "next"])
+    out = capsys.readouterr().out
+    assert f"{expected}.py" in out
+    assert f"qiaoma run {expected}" in out
+    assert "年龄计算" not in out
+    assert State.load(workspace).current_id == current
+
+
+def test_next_after_graduation(workspace: Path, capsys):
+    state = State.load(workspace)
+    for exercise in load_manifest(workspace).exercises:
+        state.mark_done(exercise.id)
+    state.save()
+    main(["-w", str(workspace), "next"])
+    assert "恭喜毕业" in capsys.readouterr().out
