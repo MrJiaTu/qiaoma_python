@@ -51,8 +51,10 @@ async def test_reset_rechecks_disk_after_confirmation(workspace):
     "keys",
     [("ctrl+s",), ("ctrl+q",), ("escape",), ("f4", "down", "enter", "enter")],
 )
-async def test_conflict_keeps_both_answers_and_stops_action(workspace, keys):
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+async def test_conflict_keeps_both_answers_and_stops_action(workspace, keys, newline):
     path = first_file(workspace)
+    path.write_bytes(b"change = 100 - 35" + newline)
     app = QiaomaApp(workspace)
     async with app.run_test() as pilot:
         screen = app.screen
@@ -65,7 +67,8 @@ async def test_conflict_keeps_both_answers_and_stops_action(workspace, keys):
         assert path.read_bytes() == b"change = 65 # external"
         assert screen.editor.text == "change = 65 # external"
         (backup,) = (workspace / "drafts").glob("variables01-*.py")
-        assert backup.read_text(encoding="utf-8") == draft
+        # 文本模式读取会将 CRLF 转换为 LF，直接核对草稿的原始字节。
+        assert backup.read_bytes() == draft.encode("utf-8") == b"xchange = 100 - 35" + newline
         assert backup.name in str(screen.result_panel.render())
         assert State.load(workspace).stats(app.manifest).attempts == 0
         await pilot.press("ctrl+q")
