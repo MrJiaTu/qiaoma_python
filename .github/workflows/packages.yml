@@ -1,0 +1,71 @@
+name: packages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python · wheel & sdist
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Build the wheel from the source distribution
+        run: |
+          python -m pip install build twine
+          python -m build --outdir dist
+          python -m twine check --strict dist/*
+      - name: Install and exercise both distributions in clean environments
+        run: python tools/check_dist.py dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64 · portable
+    needs: python
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - uses: actions/download-artifact@v8
+        with:
+          name: python
+          path: dist
+      - name: Bundle the tested wheel and a private CPython runtime
+        run: |
+          $wheel = (Get-Item dist/*.whl).FullName
+          python tools/build_windows.py --wheel $wheel --out dist
+      - name: Unpack, launch, save progress and check all bundled solutions
+        run: |
+          $archive = (Get-Item dist/*-windows-x64.zip).FullName
+          python tools/test_windows.py $archive --screenshot dist/windows-welcome.svg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            dist/*-windows-x64.zip
+            dist/windows-welcome.svg
+          compression-level: 0
+          if-no-files-found: error

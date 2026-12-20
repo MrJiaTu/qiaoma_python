@@ -4,12 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qiaoma"
-version = "1.0.0"
-description = "敲码：在终端里手敲 Python 代码学习 —— rustlings/pythonlings 风格的中文练习工具"
-readme = "README.md"
+version = "1.0.1"
+description = "敲码 · 交互式中文 Python 练习工具，内置 293 道习题、知识手册和本地判题"
+readme = "docs/pypi.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "qiaoma" }]
+license-files = ["LICENSE"]
+authors = [{ name = "MrJiaTu" }]
+keywords = ["python", "education", "exercises", "tui", "chinese"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Education",
+    "Natural Language :: Chinese (Simplified)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Education",
+]
 dependencies = [
     "textual>=0.60",
     "rich>=13.0",
@@ -25,17 +41,28 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/MrJiaTu/qiaoma_python"
+Documentation = "https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.1/docs/guide.md"
+Source = "https://github.com/MrJiaTu/qiaoma_python"
 Issues = "https://github.com/MrJiaTu/qiaoma_python/issues"
 Releases = "https://github.com/MrJiaTu/qiaoma_python/releases"
 
 [project.scripts]
 qiaoma = "qiaoma.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
-include = ["qiaoma*"]
+include = ["qiaoma", "qiaoma.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
-qiaoma = ["curriculum/**/*"]
+qiaoma = [
+    "curriculum/*.toml",
+    "curriculum/exercises/*/*.py",
+    "curriculum/checks/*/*.py",
+    "curriculum/solutions/*/*.py",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -3,3 +3,5 @@
 *.bat text eol=crlf
 *.toml text eol=lf
 *.png binary
+*.gif binary
+*.ico binary

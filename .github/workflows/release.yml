@@ -1,0 +1,50 @@
+name: release draft
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Only reuse artifacts from successful main pushes at this exact commit.
+      # Never check out code or run a downloaded package with a write token.
+      - name: Locate tested packages
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          commit=$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq '.sha')
+          for workflow in tests packages; do
+            run=$(gh api "$repo/actions/workflows/$workflow.yml/runs?event=push&branch=main&head_sha=$commit&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+            if [[ -z "$run" ]]; then
+              echo "::error::No successful $workflow run on main for $commit"
+              exit 1
+            fi
+            echo "$workflow=$run" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.packages }}
+          path: dist
+          merge-multiple: true
+      - name: Match tag, checksum tested files and create a draft
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="qiaoma-${GITHUB_REF_NAME#v}"
+          assets=("$base-windows-x64.zip" "$base-py3-none-any.whl" "$base.tar.gz" windows-welcome.svg)
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "敲码 $GITHUB_REF_NAME" --notes "发布前请核对附件并补充版本说明。"

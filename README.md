@@ -1,242 +1,73 @@
-# 敲码 qiaoma
+![敲码 qiaoma · 不靠 AI，亲手敲每一行 Python](docs/brand/cover.png)
 
-在终端里**手敲代码**学 Python。先修复饭卡找零、公交充值等日常场景中的错误，再独立编写函数、完成小项目。全课共有 **293 道中文练习**。
+<p align="center">
+  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.1/qiaoma-1.0.1-windows-x64.zip"><strong>下载 Windows 免安装版</strong></a>　·　<a href="#开始练习">macOS / Linux</a>　·　<a href="docs/guide.md">使用手册</a>　·　<a href="https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.1">v1.0.1</a>
+</p>
 
-[**下载 v1.0.0 压缩包**](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip) · [**19 张实际操作截图**](docs/v1.0.0.md) · [发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.0) · [旧版升级](#从旧版升级)
+做**敲码**的初衷很简单。在 AI 能帮你写代码的今天，留一个自己想、自己敲、自己改的地方。
 
-![在敲码里试写一个彩笔算式](docs/images/v1.0.0/trial.png)
+这里没有 AI 补全或代写。打开终端，从算对一碗面的找零开始，一路练到独立写出个人记账本。**32 个课题，293 道中文练习**，判题在本机完成，答案和进度也都留在本机。
 
-## 第一次使用
+![敲码实录 · 修改饭卡余额算法，检查四种消费场景，再查看今日计划和学习统计](docs/brand/demo.gif)
 
-需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)，首次启动需联网。**解压整个下载包**到可写目录，选择对应的启动方式。
+饭卡里有 50 元，牛肉面 12.5 元。直接填 `37.5`，换一张饭卡就错了。试着用两个变量相减，看看四种情况能否全部通过。 [逐张看完整过程 →](docs/v1.0.0.md)
 
-| 系统 | 在解压目录中启动 |
+## 开始练习
+
+| 你的电脑 | 下载与启动 |
 | --- | --- |
-| Windows | 双击 `start.bat`，或在 PowerShell 运行 `py -3 start.py` |
-| macOS | 在终端运行 `sh start.command` 或 `python3 start.py` |
-| Linux | 在终端运行 `python3 start.py`，需要当前 Python 的 `venv` 和 `pip` |
+| Windows 10 / 11 x64 | [下载免安装包](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.1/qiaoma-1.0.1-windows-x64.zip)，全部解压，双击 `Qiaoma.exe`。保留 `runtime` 文件夹，无需安装 Python，首次启动也能离线。 |
+| macOS | [下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.1.zip)，解压后在该目录打开终端，运行 `sh start.command`。 |
+| Linux | [下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.1.zip)，解压后在该目录运行 `python3 start.py`。 |
 
-启动器在解压目录的 `.qiaoma-run` 中准备独立环境，以后启动会复用它。请保留解压目录。学员代码和进度另存于学习工作区。敲码会优先打开当前目录或上级目录的工作区，找不到时自动使用或创建用户主目录中的 `.qiaoma`。要另选新目录，可运行 `python3 start.py start --path "我的练习"`。
+源码启动需要 [Python 3.10+](https://www.python.org/downloads/)、`venv` 和 `pip`，首次联网安装依赖。Windows 用户也可以用源码包里的 `start.bat`。
 
-1. 首次打开按 Enter 试写。把选中的加号替换成乘号 `*`，再按 Enter。热身不会保存到正式练习。
-2. 按 Enter 进入「食堂饭卡找零」。保留输入变量，修正计算，再删除整行 `# 我还没做完`。
-3. 按 **Ctrl+S 或 F12** 检查。通过后按 F9 可以暂停跳题。下次打开时，从今日计划继续，也可以用 F4 自由选课。
+<details>
+<summary><b>已有 Python 环境，使用 pip 或 uv 安装</b></summary>
 
-![首次启动的三步教学](docs/images/v1.0.0/welcome.png)
-
-**遇到启动问题**，在解压目录运行 `python3 start.py doctor`。Windows 可将 `python3` 换成 `py -3`。自检会查看依赖、终端、课程文件和学习进度，在临时目录运行内置样例。若进度文件无法读取，请先保留原文件和练习目录，再从备份恢复。
-
-下文使用安装后的 `qiaoma` 命令。使用解压包时，把命令开头的 `qiaoma` 换成 `python3 start.py` 或 `py -3 start.py` 即可。例如 `python3 start.py tour` 可以再次打开引导。
-
-## v1.0.0 学习流程
-
-1. **选择今日计划**。完成新手引导后，运行 `qiaoma`，按 Enter 开始。默认目标是 3 道到期复习、4 道新题、1 道挑战，做完一题后重新选题。用 ↑↓ 选择目标，←→ 调整数量，0 关闭该项。设置保存在工作区。
-2. **边写边查**。按 F10 打开当前课题的知识手册。32 门课题都有说明、独立示例、输出、易错点和练习。按 Esc 回到原代码。
-3. **检查不同输入**。初级课程中 115 道题共设 358 个具名场景，涵盖字典、文件读写、异常处理和类等内容。保留题面提供的输入和函数签名，检查器会验证不同输入、边界和状态变化并逐项反馈。
-4. **看通关状态**。F3 列表和编辑器会区分未学习、待订正、已完成、独立完成和已掌握。F1 提示和 Ctrl+R 参考解答会记录求助，查看知识手册不计入。
-5. **隔天重做**。按 F7 再按 D，从独立副本开始到期复习。复习不覆盖原答案，不占用课程续学位置。
-6. **回看学习报告**。按 F5 再按 Tab，查看独立完成率、求助次数、近 30 天热力图、薄弱课题和各课题掌握度。
-
-![订单金额在三种场景下的判题结果](docs/images/v1.0.0/cases.png)
-
-[学习报告](docs/images/v1.0.0/report.png) · [知识手册](docs/images/v1.0.0/guide.png) · [间隔复习示例](docs/images/v0.9.0/copy.png)
-
-## 特色
-
-- **Python 代码高亮**区分关键字、函数、字符串、数字和注释。题面中的场景、任务和未完成标记也有专门的颜色。窗口达到 108 列、26 行时，右侧自动显示学习概览。
-- **通关反馈**显示课题进度、新成就和下一题。订正后会提示移出错题本，按 F9 可以停下来回看代码。
-- **交互式课程地图**展示 5 条轨道、32 门课题的进度。按 F4 看地图，左右切换轨道，上下浏览课题和简介，回车选题。
-- **三级提示**先引导思考，再讲知识点。反复按 F1 只会查看或收起前两级。想对照代码时按 Ctrl+R，解答会在只读窗口打开。
-- **学习仪表盘**显示最近 7 天的检查次数、连续打卡和下一个成就目标。命令行和终端编辑器共用同一份工作区进度。
-- **错题本、收藏夹和专项练习**可独立复习。专项练习会标明每道题的推荐理由。复习结束后按 F8 继续原先的课程。
-- **顺序解锁**允许自由选择课题，课题内完成一题才解锁下一题。锁定题显示为 `🔒 题号 ???`。
-
-## 用 pip 或 uv 安装
-
-如果习惯在终端中管理 Python，可在已有的虚拟环境中运行以下命令。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
+在虚拟环境中安装 GitHub Release 提供的 wheel。
 
 ```bash
-python -m pip install https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip
+python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.1/qiaoma-1.0.1-py3-none-any.whl
 qiaoma doctor
 qiaoma
 ```
 
-使用 uv 时也可以执行 `uv tool install https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
+也可以用 `uv tool install` 加上同一个 wheel 地址。当前版本仅在 GitHub Releases 分发。
 
-## 从旧版升级
+</details>
 
-在原虚拟环境中更新程序，然后**进入原来的学习目录**更新课程。不用重新初始化。
+按 **Enter** 试写一行代码。进入正课后，修改程序，删掉整行 `# 我还没做完`，按 **Ctrl+S** 或 **F12** 检查。下次启动会继续使用原来的学习目录。
 
-```bash
-python -m pip install --upgrade https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip
-qiaoma --version
-qiaoma update-course
-qiaoma doctor
-qiaoma
-```
+[从旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
 
-- 已验证 v0.2.0、v0.6.0、v0.7.0、v0.8.0 和 v0.9.0 标准课程。v0.9.0 升级最多更新 85 份原版题面和 65 份判题文件。更早版本还会补齐缺失的课程更新。
-- `update-course` 仅更新与历史原件匹配的文件，保留已编辑的答案、自定义判题及 `state.json`。可以重复执行。自定义课程清单或新增文件冲突会在写入前提示。
-- 旧进度直接进入今日计划。想体验新手教学，运行 `qiaoma tour`。使用解压包升级时，也可以在解压目录运行 `python3 start.py -w "原学习目录" update-course`，然后运行 `python3 start.py -w "原学习目录"`。
-- 仅打开可信的学习工作区。判题会执行本机代码。14 道使用固定相对路径的内置文件练习在临时目录中检查，避免覆盖学习目录的同名文件。直接运行练习脚本时不提供这项保护，子进程也不提供安全沙箱。
+## 你想练什么？
 
-## 命令一览
+按 **F4** 打开课程地图，每个课题都能独立开始。
 
-| 命令 | 说明 |
-| --- | --- |
-| `qiaoma` 或 `qiaoma start` | 初次自动准备工作区，之后打开今日计划 |
-| `qiaoma start --path "学习目录"` | 打开已有学习目录，或在新目录、空目录中初始化 |
-| `qiaoma tour` | 重看新手引导，Esc 跳过 |
-| `qiaoma doctor` | 检查安装、依赖、终端、判题和学习记录 |
-| `qiaoma learn` | 直接续做上次的未完成题，或从第一道未完成题开始 |
-| `qiaoma plan` | 查看计划，加 `--start` 直接开始。`--new 4 --review 3 --challenge 1` 设置每日目标，单项可选 0 到 99 |
-| `qiaoma guide` | 查看手册目录，`qiaoma guide variables` 打开变量与类型 |
-| `qiaoma init --path <目录>` | 创建学习工作区 |
-| `qiaoma update-course` | 将旧工作区的标准课程升级到 v1.0.0 |
-| `qiaoma update-checks` | 保留 v0.7.0 命令，只更新当时修复的 5 个旧判题文件 |
-| `qiaoma topics` | 打开课程地图，通关后也可使用 |
-| `qiaoma list` | 查看各课题进度。加 `--difficulty 基础`、`进阶` 或 `挑战` 可按难度列出已解锁题目 |
-| `qiaoma stats` | 查看打卡、成就和详细学习报告 |
-| `qiaoma favorite variables01` | 收藏这道题，再执行一次即可取消 |
-| `qiaoma review` | 查看错题本，加 `--start` 进入复习 |
-| `qiaoma review due` | 查看到期题，加 `--start` 从独立副本开始 |
-| `qiaoma review favorites` | 查看收藏夹，加 `--start` 进入复习 |
-| `qiaoma review targeted` | 查看专项练习及推荐理由，加 `--start` 开始本轮练习 |
-| `qiaoma hint variables01` | 默认显示思路，`--level 2` 或 `--all` 查看前两级，`--level 3` 主动查看内置参考解答 |
-| `qiaoma next` | 查看续做题目的编号、标题、文件路径和检查命令 |
-| `qiaoma run variables01` | 检查答案，通过后保存进度并按顺序解锁 |
-| `qiaoma --version` | 显示当前版本 |
-| `qiaoma reset variables01 --yes` | 把某题重置为原始内容 |
+| 学习方向 | 道数 | 练习内容 |
+| --- | ---: | --- |
+| 初级 | 120 | 从变量、循环和函数，到读写文件和定义类 |
+| 中级 | 80 | 用装饰器、生成器、类型注解和异步任务组织程序 |
+| 算法 | 50 | 练双指针、链表、二叉树、回溯和动态规划 |
+| 面试 | 30 | 解释语言机制，手写常见算法，分析实际场景 |
+| 实战 | 13 | 独立写 10 个函数，再做记账本、成绩管理和文件整理 |
 
-未解锁的题目，`hint` / `run` / `reset` / `favorite` 会被拒（输出提示哪道题挡路，退出码 1）。
+## 卡住了，或者想看看进步？
 
-## 用自己的编辑器做题
+- **F1 看提示，F10 查手册。** 先想思路，再看例子。需要对照时按 Ctrl+R，参考解答会在只读窗口打开。
+- **F5 看报告。** 按 Tab 查看哪些题是独立完成的、最近 30 天练了多少、哪些课题还需要巩固。
+- **F7 复习。** 再按 D 从一份原始题面重做今天到期的题，原来的答案会保留。
 
-在学习工作区运行 `qiaoma next`，用编辑器打开输出的文件。修复代码、删除
-`# 我还没做完` 并保存后，运行它给出的检查命令。例如：
+[知识手册](docs/images/v1.0.0/guide.png) · [学习报告](docs/images/v1.0.0/report.png) · [完整课表](docs/guide.md#课程地图) · [全部快捷键](docs/guide.md#做题界面快捷键)
 
-```bash
-qiaoma run variables01
-qiaoma next
-```
+> 学习目录默认在 `~/.qiaoma`。判题会在本机运行代码，请只打开可信的工作区。
 
-检查通过后，`qiaoma list` 和下次打开的终端界面都会显示新进度。检查失败不会清除之前的完成记录。
-`qiaoma next` 和 `qiaoma learn` 使用相同的选题规则，优先续做上次打开且仍可做的未完成题，否则按课程顺序选第一道未完成题。
+## 参与项目
 
-## 做题界面快捷键
+[![跨平台测试](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/tests.yml)
+[![发行包验收](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/packages.yml/badge.svg?branch=main)](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/packages.yml)
 
-| 按键 | 动作 |
-| --- | --- |
-| F1 | 依次显示思考方向、知识点、收起 |
-| Ctrl+R | 查看当前题的只读参考解答，按 Esc 返回，不会写入编辑器 |
-| F2 | 用原始题目覆盖当前文件，保留通关记录 |
-| F3 | 题目列表。Tab / Shift+Tab 切换难度，筛选时只列出已解锁题目 |
-| F4 | 打开课程地图，选课题后查看题目列表 |
-| F5 | 打开学习仪表盘，查看近 7 天记录、成就和复习数量。Tab 切换学习报告 |
-| F6 | 收藏或取消收藏当前题目 |
-| F7 | 打开复习清单，Tab 切换错题本、收藏夹和专项练习，D 打开到期复习，回车从选中题开始 |
-| F8 | 从复习返回课程，全部完成时打开地图 |
-| F9 | 通过后暂停自动跳题，再按一次进入下一题 |
-| F10 | 打开或关闭知识手册，左右翻页，上下滚动 |
-| Ctrl+G | 查看和调整今日计划 |
-| Ctrl+S 或 F12 | 保存并立即检查，到期复习只检查临时副本 |
-| Esc / Ctrl+Q | 退出并保存普通练习。离开复习副本会丢弃副本草稿。弹窗内 Esc 逐级返回 |
+[开发与出题](docs/guide.md#参与开发) · [Windows 打包](docs/distribution.md) · [PyPI 发布准备](docs/pypi-release.md) · [反馈问题](https://github.com/MrJiaTu/qiaoma_python/issues) · [MIT 许可证](LICENSE)
 
-## 做题流程
-
-1. 阅读题目顶部的场景和任务，修改下面的 Python 代码。阅读题可先预测运行结果，再验证自己的理解。
-2. 完成后删除 `# 我还没做完` 那一行。停笔 2 秒会自动检查，按 Ctrl+S 可以立即检查。
-3. 出错时根据行号和中文建议修改，或按 F1 查看提示。
-4. 通过后通常会在 3 秒后进入下一题。按 F9 暂停，再按 F9 继续。普通课程最后一道题通过后会停留在毕业界面。计划模式在没有可安排的题目时停留，可用 Ctrl+G 调整目标。
-
-## 体验实战
-
-按 F4 打开地图，左右键切换到「实战」轨道。刚进入初级课题时，按一次左键即可到达。这里的 4 门课题可以分别开始。
-
-| 课题 | 练习目标 |
-| --- | --- |
-| 独立编程 | 从给定的函数签名开始，依次完成 10 道题，涵盖时间格式化、文本处理、序列统计、撤销重做、区间和网格寻路 |
-| 个人记账本 | 用整数分统计月度收支、汇总分类消费、找出超支项目 |
-| 学生成绩管理 | 区分零分和缺考，计算并列名次，生成分科补考名单 |
-| 文件自动整理 | 根据扩展名分类、解决重名冲突，只生成预览计划，不移动真实文件 |
-
-每个项目有三个关联函数。按 Ctrl+S 检查，反馈会告诉你需要继续完成哪一步。也可在工作区运行 `python exercises/ledger/ledger01.py` 查看自己实现的月报。
-
-## 如何计算掌握度和复习日期
-
-- 首次通过且未查看本题提示或参考解答，记为「独立完成」。使用过帮助也能通关，记为「已完成」。判题失败后显示「待订正」，保留原通关记录。命令行和编辑器的求助记录互通。
-- 通过后，次日从初始题面独立重做。按期独立通过后可升为「已掌握」，之后依次间隔 3、7、14、30 天，最长 30 天。失败可当天订正。复习用过帮助或刚订正时，从 1 天重新安排。
-- 到期复习从内置题面创建临时副本。F2 只重置副本，退出或切题会丢弃副本草稿。请在本轮内完成。直接检查保存过的原答案不会提升掌握度。
-- 旧版已通关的题目保留「已完成」并进入待复习列表，首次独立复习后再按 1 天排期。旧记录没有的首通日期和求助情况保持未知。独立完成率只统计有首通记录的题目，课题掌握率按已掌握题数除以该课题总题数。
-- 今日计划分别统计新题首通、挑战题首通和无帮助通过的到期复习，同一题当天只计一次。自动挑战仅选择当前轨道或已有通关记录的课题。没有到期题或未解锁挑战时会跳过该项，仍可用 F4 自由选课。
-
-## 打卡与复习
-
-每天完成一次判题就算打卡。答对和答错都计入检查次数，重复通过同一题只增加通过次数，课程进度按不同题目计算。只打开文件、查看提示、保留未完成标记或缺少检查文件都不计入。打卡按运行机器的本地日期计算，今天还没练习时会保留截至昨天的连续天数。
-
-标准课程共有 7 项成就，分别在首次通过、完成 10 题、完成 100 题、连续练习 3 天、连续练习 7 天、主课通关和全课通关时解锁。
-
-检查失败的题会进入错题本，通过后自动移出。收藏由你手动管理，通过后仍会保留。在学习工作区运行：
-
-```bash
-qiaoma stats
-qiaoma review --start             # 从第一道错题开始
-qiaoma review targeted --start    # 按推荐顺序做专项练习
-qiaoma favorite variables01       # 收藏或取消收藏第一题
-qiaoma review favorites --start   # 按课程顺序复习收藏的题
-```
-
-错题本、收藏夹和专项练习会打开已有的题目文件，不会自动重置答案。通过后进入本轮下一题，最后一题通过后停在复习完成界面。用 F7 可以重选起点，F8 返回课程。所有记录都保存在工作区的 `state.json` 中。
-
-专项练习每轮最多推荐 5 道题。先看待订正的错题，再看已订正但错过至少两次的题，同组优先练错误较多的题。还有空位时，每个相关课题可补一道其他已解锁练习，优先新题。旧错题本仍可使用，逐题失败次数从升级后开始记录。
-
-## 课程地图
-
-| 轨道 | 课题 |
-| --- | --- |
-| 初级（120 题） | 变量与类型 · 字符串 · 条件判断 · 循环 · 列表 · 函数 · 字典与集合 · 切片与推导式 · 异常处理 · 文件读写 · 模块与包 · 面向对象入门 |
-| 中级（80 题） | 面向对象进阶 · 迭代器与生成器 · 装饰器 · 闭包与函数式 · 上下文管理器 · 类型注解与dataclass · 线程与进程 · async 异步编程 |
-| 算法（50 题） | 数组与字符串双指针 · 栈队列哈希表 · 链表与二叉树 · 排序与二分 · 递归回溯与入门DP |
-| 面试（30 题） | Python 核心面试题 · 大厂高频手撕题 · 场景设计题 |
-| 实战（13 题） | 独立编程 10 题 · 个人记账本 · 学生成绩管理 · 文件自动整理 |
-
-## 项目结构
-
-```
-qiaoma/
-├── core/                 # 清单、进度、判题运行器、重置、工作区
-├── screens/ widgets/     # Textual TUI 界面
-├── curriculum/           # 打包课程
-│   ├── info.toml         # 课题顺序与提示
-│   ├── handbook.toml     # 32 门课题的知识手册
-│   ├── exercises/<课题>/ # 题目文件（学员编辑）
-│   ├── checks/<课题>/    # 隐藏检查（与题目镜像）
-│   └── solutions/<课题>/ # 293 份参考解答，随包发布，不复制到学习目录
-tests/
-└── ...                   # 核心模块单元测试 + TUI 冒烟测试
-docs/design/               # 设计说明（顺序解锁、课题导航）
-```
-
-## 参与开发
-
-克隆仓库后，在项目根目录的虚拟环境中安装开发依赖并运行测试。
-
-```bash
-pip install -e ".[dev]"
-python -m pytest -q        # 全量测试（含 293 题参考解答可解性验证）
-```
-
-用 uv 的话：`uv pip install -e ".[dev]"`，然后 `uv run pytest -q`。
-
-添加新课题：在 `qiaoma/curriculum/` 的 `exercises/`、`checks/` 增加镜像文件，
-在 `info.toml` 登记课题、题号、难度和前两级提示，在 `handbook.toml` 增加课题讲解与示例，并在 `qiaoma/curriculum/solutions/` 补上参考解答。
-
-## 致谢
-
-灵感来自 [rustlings](https://github.com/rust-lang/rustlings) 与
-[pythonlings](https://github.com/abhiksark/pythonlings)，界面基于
-[Textual](https://textual.textualize.io/)。
-
-## 许可证
-
-MIT，见 [LICENSE](LICENSE)。
+界面使用 [Textual](https://textual.textualize.io/)，练习方式受 [rustlings](https://github.com/rust-lang/rustlings) 和 [pythonlings](https://github.com/abhiksark/pythonlings) 启发。
