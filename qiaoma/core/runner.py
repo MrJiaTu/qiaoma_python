@@ -227,7 +227,13 @@ class _CaseChecks:
                 stream.writelines = lambda lines: None
             return stream
 
-        with patch("builtins.open", open_sample), patch("io.open", open_sample):
+        # Python 3.10 的 Path.open 使用预先绑定的打开函数，替换 io.open 不会影响它。
+        # 直接拦截三个公开入口，避免依赖各版本 pathlib 的内部实现。
+        with (
+            patch("builtins.open", open_sample),
+            patch("io.open", open_sample),
+            patch.object(Path, "open", open_sample),
+        ):
             return self.replay()
 
     def _evaluate(

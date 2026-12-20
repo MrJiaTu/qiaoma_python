@@ -128,3 +128,16 @@ def test_platform_wrapper_preserves_caller_and_forwards_arguments(tmp_path):
     folder, *passed = json.loads(result.stdout)
     assert Path(folder).samefile(workspace)
     assert passed == args
+
+
+def test_launcher_redirected_to_western_codepage(launcher, monkeypatch):
+    import io
+
+    stream = io.BytesIO()
+    output = io.TextIOWrapper(stream, encoding="cp1252", write_through=True)
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 0)
+    )
+    assert launcher.main(["--version"]) == 0
+    assert "正在创建独立的 Python 环境" in stream.getvalue().decode("utf-8")

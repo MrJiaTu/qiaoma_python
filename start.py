@@ -67,6 +67,11 @@ def prepare(project):
 
 
 def main(args):
+    # Windows 将输出重定向到日志时可能使用不支持中文的本地代码页。
+    # 首次创建环境前就要处理，子进程的 UTF-8 标志不会改变启动器自己的输出。
+    for output in (sys.stdout, sys.stderr):
+        if output and not output.isatty() and hasattr(output, "reconfigure"):
+            output.reconfigure(encoding="utf-8")
     if sys.version_info < (3, 10):  # noqa: UP036  启动器也会被旧版解释器调用。
         print(
             "敲码需要 Python 3.10 或更高版本。请安装新版 Python 后重试。",

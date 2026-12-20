@@ -165,3 +165,15 @@ def test_case_replays_never_touch_existing_wallet(check, tmp_path: Path):
     result = check("files10", reference_code(COURSE.exercise("files10")))
     assert result.passed and len(result.cases) == 3
     assert wallet.read_bytes() == b"private data"
+
+
+def test_path_open_accepts_multiple_writes_across_python_versions(check):
+    answer = """from pathlib import Path
+menu = Path("menu.txt")
+with menu.open("w", encoding="utf-8") as out:
+    out.write("今日特价：")
+    out.write("宫保鸡丁")
+text = menu.read_text(encoding="utf-8")
+"""
+    result = check("files02", answer)
+    assert result.passed and result.case_summary == "通过 3/3 项", result.message
