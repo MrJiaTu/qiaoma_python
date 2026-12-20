@@ -1,12 +1,12 @@
 ![敲码 qiaoma · 不靠 AI，亲手敲每一行 Python](docs/brand/cover.png)
 
 <p align="center">
-  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.1/qiaoma-1.0.1-windows-x64.zip"><strong>下载 Windows 免安装版</strong></a>　·　<a href="#开始练习">macOS / Linux</a>　·　<a href="docs/guide.md">使用手册</a>　·　<a href="https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.1">v1.0.1</a>
+  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.1/qiaoma-1.0.1-windows-x64.zip"><strong>Windows 免安装版</strong></a> · <a href="#开始练习">其他平台</a> · <a href="docs/guide.md">手册</a>
 </p>
 
-做**敲码**的初衷很简单。在 AI 能帮你写代码的今天，留一个自己想、自己敲、自己改的地方。
+在 AI 能帮你写代码的今天，留一个自己想、自己敲、自己改的地方。这是做「敲码」的初衷。
 
-这里没有 AI 补全或代写。打开终端，从算对一碗面的找零开始，一路练到独立写出个人记账本。**32 个课题，293 道中文练习**，判题在本机完成，答案和进度也都留在本机。
+**敲码**是一款中文 Python 终端练习工具，没有 AI 补全或代写。从算对一碗面的找零，到独立写出个人记账本，**32 个课题、293 道练习**都在本机判题，答案和进度也保存在本机。
 
 ![敲码实录 · 修改饭卡余额算法，检查四种消费场景，再查看今日计划和学习统计](docs/brand/demo.gif)
 
@@ -39,7 +39,7 @@ qiaoma
 
 按 **Enter** 试写一行代码。进入正课后，修改程序，删掉整行 `# 我还没做完`，按 **Ctrl+S** 或 **F12** 检查。下次启动会继续使用原来的学习目录。
 
-[从旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
+[v1.0.1 发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.1) · [从旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
 
 ## 你想练什么？
 
