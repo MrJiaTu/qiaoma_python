@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.cells import cell_len
@@ -18,8 +19,8 @@ from textual.widgets import Static, TextArea
 
 from ..core.manifest import has_reference
 from ..core.plan import GOALS, next_item
-from ..core.reset import reset_exercise
-from ..core.review import check_review, review_starter
+from ..core.reset import AnswerChanged, replace_answer, reset_exercise, save_draft
+from ..core.review import check_review, review_starter, review_status
 from ..core.runner import CheckResult, has_not_done_marker, run_check
 from ..widgets.cases import format_cases
 from ..widgets.editor import PythonEditor
@@ -28,6 +29,7 @@ from .handbook import HandbookModal
 from .learning import ReviewModal, StatsModal
 from .plan import PlanModal
 from .reference import ReferenceModal
+from .reset import ResetModal
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
@@ -189,6 +191,7 @@ class ExerciseScreen(Screen):
         self._hint_level = 0
         self._revision = 0
         self._dirty = False
+        self._disk_version: bytes | None = None
         self._debounce_timer: Timer | None = None
         self._advance_timer: Timer | None = None
         self._next_id: str | None = None
@@ -312,40 +315,55 @@ class ExerciseScreen(Screen):
             self.notify(message, severity="error")
             return
 
+        is_copy = review == "due" or plan == "review"
+        if is_copy and self._is_copy and self.exercise_id == exercise_id:
+            # 从复习列表切到今日计划（或反向切换）时沿用正在编辑的同一份副本。
+            self._review_source = review
+            self._review_ids = queue or []
+            self._plan_key = plan
+            self._update_title()
+            self.editor.focus()
+            return
         self._cancel_pending()
-        self.save_edits()
+        if not self.save_edits():
+            return
         try:
-            if review == "due" or plan == "review":
+            if is_copy:
+                version = None
                 source = review_starter(exercise)
             else:
-                source = exercise.path(app.workspace).read_text(encoding="utf-8-sig")
+                version = exercise.path(app.workspace).read_bytes()
+                source = version.decode("utf-8-sig")
         except (ValueError, OSError) as error:
             if not self.editor.text:
                 self.app.exit(message=str(error))
             else:
                 self.notify(str(error), severity="error")
             return
+        if remember and not review and not is_copy:
+            app.update_progress(lambda state: state.set_current(exercise_id))
         self.exercise_id = exercise_id
         self._review_source = review
         self._review_ids = queue or []
         self._plan_key = plan
-        if remember and not review and not self._is_copy:
-            app.state.set_current(exercise_id)
-            app.state.save()
 
+        self._show_source(source, version)
+
+    def _show_source(self, source: str, version: bytes | None) -> None:
         # 打开、切题、重置都不应执行学员代码或增加打卡次数。
+        self._dirty = False
+        self._disk_version = version
         with self.editor.prevent(TextArea.Changed):
             self.editor.load_text(source)
-        self.editor.border_title = Text(f"{exercise.id}.py")
+        self.editor.border_title = Text(f"{self.exercise_id}.py")
         self.editor.focus()
         self._update_title()
-        self.result_panel.show_result(
-            "ready",
-            "开始练习",
-            "完成后删除「我还没做完」标记行。停笔 2 秒自动检查，也可按 Ctrl+S。"
-            if has_not_done_marker(source)
-            else "停笔 2 秒自动检查，也可按 Ctrl+S。",
-        )
+        tip = "停笔 2 秒自动检查，也可按 Ctrl+S。"
+        if has_not_done_marker(source):
+            tip = "完成后删除「我还没做完」标记行。" + tip
+        if self._is_copy:
+            tip += "\nF10 查手册不计求助。F1 提示、Ctrl+R 解答计求助。"
+        self.result_panel.show_result("ready", "开始练习", tip)
         if self._is_copy:
             self.result_panel.border_subtitle = "独立副本 · 离开即丢弃草稿，原答案不变"
         self._hint_level = 0
@@ -423,21 +441,63 @@ class ExerciseScreen(Screen):
 
     def action_save_and_check(self) -> None:
         self._cancel_pending()
-        self.save_edits()
+        if not self.save_edits(check=True):
+            return
         self.result_panel.show_result("ready", "检查中", "正在运行你的代码…")
         draft = self.editor.text if self._is_copy else None
         self._run_check_worker(self.exercise_id, self._revision, draft)
 
-    def save_edits(self) -> None:
-        if not self._dirty:
-            return
+    def save_edits(self, *, check: bool = False) -> bool:
+        """只有保存成功才能离开或判题。无本地改动时先同步外部编辑器的答案。"""
         if self._is_copy:
             self._dirty = False
-            return
+            return True
+        if not (self._dirty or check):
+            return True
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
-        exercise.path(app.workspace).write_text(self.editor.text, encoding="utf-8")
-        self._dirty = False
+        try:
+            if not self._dirty:
+                version = exercise.path(app.workspace).read_bytes()
+                if version != self._disk_version:
+                    self._show_source(version.decode("utf-8-sig"), version)
+                return True
+            data = self.editor.text.encode("utf-8")
+            replace_answer(app.workspace, exercise, data, expected=self._disk_version)
+            self._disk_version = data
+            self._dirty = False
+            return True
+        except AnswerChanged:
+            self._recover_conflict()
+        except (OSError, UnicodeError) as error:
+            self._save_error(error)
+        return False
+
+    def _save_error(self, error: Exception) -> None:
+        self._cancel_pending()
+        self.result_panel.show_result(
+            "failed",
+            "文件操作未完成 · 编辑内容已保留",
+            f"{error}\n请检查文件、编码和写入权限，再按 Ctrl+S 重试。",
+        )
+        self.notify("文件操作失败，已停留在当前题。", severity="error")
+
+    def _recover_conflict(self) -> None:
+        self._cancel_pending()
+        app = self._app_ref
+        exercise = app.manifest.exercise(self.exercise_id)
+        try:
+            version = exercise.path(app.workspace).read_bytes()
+            source = version.decode("utf-8-sig")
+            tip = "已显示最新文件。"
+            if self._dirty:
+                path = save_draft(app.workspace, exercise, self.editor.text)
+                tip += f"你的代码已另存到学习目录下的 drafts/{path.name}，可打开对照。"
+            self._show_source(source, version)
+            self.result_panel.show_result("blocked", "文件已在别处修改 · 未覆盖", tip)
+            self.notify(tip, severity="warning", timeout=8)
+        except (OSError, UnicodeError) as error:
+            self._save_error(error)
 
     @work(thread=True, exclusive=True, group="check")
     def _run_check_worker(
@@ -457,20 +517,48 @@ class ExerciseScreen(Screen):
         if revision != self._revision:
             return
         app = self._app_ref
+        if not self._is_copy:
+            # 外部编辑器可能在判题子进程运行期间再次保存，过期结果不能算到新答案上。
+            path = app.manifest.exercise(self.exercise_id).path(app.workspace)
+            try:
+                if path.read_bytes() != self._disk_version:
+                    self._recover_conflict()
+                    return
+            except OSError as error:
+                self._save_error(error)
+                return
         badges = []
         was_done = corrected = False
+        review_note = ""
         if result.counts_as_attempt:
-            app.refresh_state()
-            before = app.state.stats(app.manifest).achievements
-            was_done = app.state.is_done(self.exercise_id)
-            corrected = self.exercise_id in app.state.mistakes
-            app.state.record_result(
-                self.exercise_id,
-                result.status,
-                review=self._is_copy,
-                difficulty=app.manifest.exercise(self.exercise_id).difficulty,
-            )
-            app.state.save()
+            try:
+                with app.state.edit() as state:
+                    today = date.today()
+                    before = state.stats(app.manifest, today=today).achievements
+                    was_done = state.is_done(self.exercise_id)
+                    corrected = self.exercise_id in state.mistakes
+                    # 判题后本轮求助标记会被清空，提前保留本次计分依据。
+                    due = state.due_date(self.exercise_id)
+                    helped = state.help_used(self.exercise_id)
+                    reviews = state.daily_counts(today=today)["review"]
+                    state.record_result(
+                        self.exercise_id,
+                        result.status,
+                        today=today,
+                        review=self._is_copy,
+                        difficulty=app.manifest.exercise(self.exercise_id).difficulty,
+                    )
+            except (OSError, ValueError) as error:
+                self.result_panel.show_result("failed", "学习记录未保存", str(error))
+                return
+            app.state = state
+            if self._is_copy and was_done and result.passed:
+                if due and due > today:
+                    review_note = "尚未到下次复习日，重复检查不改变排期。"
+                elif helped:
+                    review_note = "本轮看过提示或参考解答，未计入今日独立复习。"
+                elif state.daily_counts(today=today)["review"] == reviews:
+                    review_note = "今天已记录过这道题，不重复计入复习目标。"
             self._update_title()
             badges = [
                 name
@@ -479,7 +567,7 @@ class ExerciseScreen(Screen):
             ]
 
         if result.passed:
-            self._show_success(result, was_done, corrected, badges)
+            self._show_success(result, was_done, corrected, badges, review_note)
         else:
             self._show_problem(result, badges)
         self.query_one("#panels", VerticalScroll).scroll_end(animate=False)
@@ -504,7 +592,12 @@ class ExerciseScreen(Screen):
         self.result_panel.show_result(result.status, heading, message)
 
     def _show_success(
-        self, result: CheckResult, was_done: bool, corrected: bool, badges: list[str]
+        self,
+        result: CheckResult,
+        was_done: bool,
+        corrected: bool,
+        badges: list[str],
+        review_note: str,
     ) -> None:
         app = self._app_ref
         stats = app.state.stats(app.manifest)
@@ -533,7 +626,11 @@ class ExerciseScreen(Screen):
             message.append_text(format_cases(result))
         due = app.state.due_date(self.exercise_id)
         mastery = app.state.mastery(self.exercise_id)
-        message.append(f"\n{mastery}   ·   下次复习 {due or '待安排'}", "#87bfff")
+        message.append(f"\n{mastery}   ·   {review_status(due)}", "#87bfff")
+        if review_note:
+            message.append(f"\n{review_note}", "#ffc474")
+        elif not self._is_copy and (due is None or due <= date.today()):
+            message.append("\n按 F7 → D，选题后按 Enter 从副本重做。", "#ffc474")
         if badges:
             message.append("\n★ 解锁成就   " + "  ·  ".join(badges), "bold #ffc474")
 
@@ -588,11 +685,13 @@ class ExerciseScreen(Screen):
             self.notify("这道题没有提示。")
             return
         # 连按 F1 只在两层提示间切换、收起。展示解答需要单独按键。
-        self._hint_level = (self._hint_level + 1) % (len(hints) + 1)
-        self.hint_panel.display = self._hint_level > 0
-        if not self._hint_level:
+        level = (self._hint_level + 1) % (len(hints) + 1)
+        if level and not self._record_help(min(level, 2)):
             return
-        self._record_help(min(self._hint_level, 2))
+        self._hint_level = level
+        self.hint_panel.display = level > 0
+        if not level:
+            return
         action = "下一条" if self._hint_level < len(hints) else "收起"
         if len(hints) == 2 and has_reference(exercise):
             label = "想一想" if self._hint_level == 1 else "知识点"
@@ -610,10 +709,10 @@ class ExerciseScreen(Screen):
         self.hint_panel.update(Text(hints[self._hint_level - 1]))
         self.query_one("#panels", VerticalScroll).scroll_home(animate=False)
 
-    def _record_help(self, level: int) -> None:
-        state = self._app_ref.refresh_state()
-        state.record_help(self.exercise_id, level)
-        state.save()
+    def _record_help(self, level: int) -> bool:
+        return self._app_ref.update_progress(
+            lambda state: state.record_help(self.exercise_id, level)
+        )
 
     def action_reference(self) -> None:
         app = self._app_ref
@@ -623,28 +722,48 @@ class ExerciseScreen(Screen):
             self.notify(message, severity="error")
         elif not has_reference(exercise):
             self.notify("该题没有内置参考解答。")
-        else:
-            self._record_help(3)
+        elif self._record_help(3):
             self.app.push_screen(ReferenceModal(exercise))
 
     def action_reset(self) -> None:
+        self._cancel_pending()
+        if self._is_copy:
+            exercise = self._app_ref.manifest.exercise(self.exercise_id)
+            try:
+                self._show_source(review_starter(exercise), None)
+            except (OSError, ValueError) as error:
+                self._save_error(error)
+                return
+            self.notify("已重置复习副本，原答案不变。")
+            return
+        self.app.push_screen(ResetModal(self.exercise_id), self._confirm_reset)
+
+    def _confirm_reset(self, confirmed: bool) -> None:
+        if not confirmed:
+            if self._dirty:
+                self._debounce_timer = self.set_timer(
+                    CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
+                )
+            return
         app = self._app_ref
         exercise = app.manifest.exercise(self.exercise_id)
-        if not self._is_copy:
-            reset_exercise(app.workspace, exercise)
-        self._dirty = False
-        self.load_exercise(
-            self.exercise_id,
-            review=self._review_source,
-            queue=self._review_ids,
-            plan=self._plan_key,
-        )
-        self.notify("已重置为原始题目。")
+        try:
+            version = reset_exercise(
+                app.workspace, exercise, expected=self._disk_version
+            )
+            self._show_source(version.decode("utf-8-sig"), version)
+            self.notify("已恢复初始题面，通关记录不变。")
+        except AnswerChanged:
+            self._recover_conflict()
+        except (OSError, UnicodeError) as error:
+            self._save_error(error)
 
     def action_favorite(self) -> None:
-        state = self._app_ref.refresh_state()
-        added = state.toggle_favorite(self.exercise_id)
-        state.save()
+        if not self._app_ref.update_progress(
+            lambda state: state.toggle_favorite(self.exercise_id)
+        ):
+            return
+        added = self.exercise_id in self._app_ref.state.favorites
         self._update_title()
         self.notify("已收藏 · F7 查看收藏夹" if added else "已取消收藏")
 
@@ -658,10 +777,8 @@ class ExerciseScreen(Screen):
         self.app.push_screen(WelcomeModal(), self._on_welcome)
 
     def _on_welcome(self, choice: str | None) -> None:
-        state = self._app_ref.refresh_state()
-        if not state.welcome_seen:
-            state.welcome_seen = True
-            state.save()
+        if not self._app_ref.refresh_state().welcome_seen:
+            self._app_ref.update_progress(lambda state: state.finish_welcome())
         if choice == "map":
             self.action_topic_picker()
         elif choice == "start":

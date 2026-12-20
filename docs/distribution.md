@@ -19,14 +19,14 @@ python tools/test_windows.py $archive --screenshot dist/windows-welcome.svg
 
 - `Qiaoma.exe` 是带[项目图标](brand/qiaoma.svg)的控制台启动器。参数传给同目录下的 `runtime\python.exe`，判题也用这个解释器。请保留完整的 `Qiaoma` 文件夹。
 - 构建脚本会从当前 CPython 安装复制运行文件和许可证，跳过开发机的第三方包，再单独安装 wheel 及其依赖。这个解释器专用于敲码，省去了 pip、Tk 等组件。
-- 验收会将压缩包解压到带空格的中文路径，从搜索路径移走系统 Python，检查默认启动、自定义目录、环境自检、首题判题及重开后的答案与进度。然后运行新手引导，导出欢迎页，并用包内的解释器检查全部 293 份参考解答。
+- 验收会将压缩包解压到带空格的中文路径，在测试进程的搜索路径中排除系统 Python。自动化测试先通过启动器检查默认工作区、自定义目录、环境自检、首题判题及重开后的答案与进度，再用包内解释器运行新手引导、导出欢迎页并检查全部 293 份参考解答。
 
 ## 验证下载
 
-发布页包含 `SHA256SUMS.txt`。在下载目录打开 PowerShell，比较以下命令的输出与校验文件中对应 ZIP 的值，忽略字母大小写。当前程序未做代码签名。
+从 [v1.0.2 发布页](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.2) 下载 Windows 免安装 ZIP 和 [SHA256SUMS.txt](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/SHA256SUMS.txt)。在下载目录打开 PowerShell，比较以下命令输出的 `Hash` 与校验文件中对应 ZIP 的值，忽略字母大小写。若不一致，请勿运行，重新下载并核对。当前程序未做代码签名。
 
 ```powershell
-Get-FileHash .\qiaoma-1.0.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\qiaoma-1.0.2-windows-x64.zip -Algorithm SHA256
 ```
 
 ## 发布流程

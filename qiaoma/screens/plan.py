@@ -49,7 +49,7 @@ class PlanModal(ModalScreen[str | None]):
         ("0", "disable", "关闭目标"),
         ("enter", "start", "开始计划"),
         ("f4", "map", "自由选课"),
-        ("f5", "stats", "学习报告"),
+        ("f5", "stats", "学习统计"),
         ("escape", "cancel", "返回"),
     ]
 
@@ -88,7 +88,11 @@ class PlanModal(ModalScreen[str | None]):
         if next_item(state, manifest):
             keys.append(" Enter 开始计划 ", "bold #0b1322 on #53dfc2")
             keys.append("  " if width >= 46 else "\n")
-        keys.append("F4 选课  F5 报告  Esc 返回")
+        keys.append(
+            "F4 选课  F5 统计 → Tab 报告  Esc 返回"
+            if width >= 46
+            else "F4选课 F5统计→Tab报告 Esc返回"
+        )
         self.query_one("#plan-keys", Static).update(keys)
 
     def action_select_goal(self, step: int) -> None:
@@ -100,7 +104,10 @@ class PlanModal(ModalScreen[str | None]):
         key = tuple(GOALS)[self.selected]
         value = state.daily_goals[key] + step if step is not None else 0
         if 0 <= value <= MAX_GOAL:
-            set_goals(state, **{key: value})
+            try:
+                set_goals(state, **{key: value})
+            except (OSError, ValueError) as error:
+                self.notify(f"目标未保存 · {error}", severity="error")
         self._update_plan()
 
     def action_disable(self) -> None:

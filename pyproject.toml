@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qiaoma"
-version = "1.0.1"
+version = "1.0.2"
 description = "敲码 · 交互式中文 Python 练习工具，内置 293 道习题、知识手册和本地判题"
 readme = "docs/pypi.md"
 requires-python = ">=3.10"
@@ -41,7 +41,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/MrJiaTu/qiaoma_python"
-Documentation = "https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.1/docs/guide.md"
+Documentation = "https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.2/docs/guide.md"
 Source = "https://github.com/MrJiaTu/qiaoma_python"
 Issues = "https://github.com/MrJiaTu/qiaoma_python/issues"
 Releases = "https://github.com/MrJiaTu/qiaoma_python/releases"

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
+from rich.text import Text
 from textual.app import App
 from textual.binding import Binding, BindingType
 
+from .core.commands import command
 from .core.manifest import load_manifest
 from .core.state import State
 from .screens.exercise import ExerciseScreen
@@ -77,8 +80,22 @@ class QiaomaApp(App):
         self._start_plan = start_plan
 
     def refresh_state(self) -> State:
-        self.state = self.state.refreshed()
+        try:
+            self.state = self.state.refreshed()
+        except (OSError, ValueError) as error:
+            # 已打开的界面保留上次读到的进度，写入时仍会在锁内重新校验。
+            self.notify(f"学习记录未刷新 · {error}", severity="error")
         return self.state
+
+    def update_progress(self, change: Callable[[State], object]) -> bool:
+        """保存快捷键操作。失败时保留当前画面和编辑内容，不假报保存成功。"""
+        try:
+            with self.state.edit() as latest:
+                change(latest)
+        except (OSError, ValueError) as error:
+            self.notify(f"学习记录未保存 · {error}", severity="error")
+            return False
+        return True
 
     def on_mount(self) -> None:
         if self._review_source:
@@ -102,8 +119,12 @@ class QiaomaApp(App):
             ):
                 start = self.manifest.exercises[0]
             if start is None:
+                topics = command("topics", workspace=self.workspace)
+                review = command("review", "due", "--start", workspace=self.workspace)
                 self.exit(
-                    message="恭喜毕业！运行 qiaoma topics 回顾课程，或用 qiaoma review 复习。"
+                    message=Text(
+                        f"恭喜毕业！\n回顾课程 · {topics}\n到期复习 · {review}"
+                    )
                 )
                 return
         screen = ExerciseScreen(
@@ -119,6 +140,6 @@ class QiaomaApp(App):
 
     async def action_quit(self) -> None:
         for screen in self.screen_stack:
-            if isinstance(screen, ExerciseScreen):
-                screen.save_edits()
+            if isinstance(screen, ExerciseScreen) and not screen.save_edits():
+                return
         self.exit()

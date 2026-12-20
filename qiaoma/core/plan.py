@@ -26,16 +26,16 @@ def set_goals(
     challenge: int | None = None,
 ) -> None:
     """只修改指定的每日目标，0 表示关闭该项。全部验证通过后再保存。"""
-    goals = state.daily_goals.copy()
+    changes = {}
     for key, value in (("new", new), ("review", review), ("challenge", challenge)):
         if value is None:
             continue
         if type(value) is not int or not 0 <= value <= MAX_GOAL:
             raise ValueError(f"{GOALS[key]}目标应为 0 到 {MAX_GOAL} 之间的整数")
-        goals[key] = value
-    if goals != state.daily_goals:
-        state.daily_goals = goals
-        state.save()
+        changes[key] = value
+    if changes:
+        with state.edit() as latest:
+            latest.daily_goals.update(changes)
 
 
 @dataclass(frozen=True)
@@ -183,6 +183,8 @@ def format_plan(
         view.append(f"下一题  {GOALS[key]}\n", f"bold {_COLORS[key]}")
         view.append(ex.id + "  ", _MUTED)
         view.append(ex.title, "bold")
+        if key == "review":
+            view.append("\n独立通过才计入今天的复习目标。", _MUTED)
     elif target and done == target:
         view.append("✓ 今日计划已完成", "#53dfc2")
     elif target:

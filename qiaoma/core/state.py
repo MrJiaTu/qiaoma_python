@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+from copy import deepcopy
 from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .locking import workspace_lock
 from .manifest import Exercise, Manifest
 from .mastery import Progress
 from .stats import LearningStats, summarize
 
 _TARGETED_LIMIT = 5
 _DEFAULT_GOALS = {"new": 4, "review": 3, "challenge": 1}
+
+
+class StateReadError(ValueError):
+    """已存在的学习记录格式异常，保留原件并由启动入口提供自检命令。"""
 
 
 class State:
@@ -64,9 +72,7 @@ class State:
             data = json.loads(state_path.read_text(encoding="utf-8-sig"))
             state = cls._from_data(workspace, data)
         except (ValueError, TypeError, AttributeError, KeyError) as error:
-            raise ValueError(
-                "无法读取 state.json，原记录已保留。请运行 qiaoma doctor 检查工作区。"
-            ) from error
+            raise StateReadError("无法读取 state.json，原记录已保留。") from error
         state._stamp = stamp
         return state
 
@@ -95,7 +101,27 @@ class State:
         }
         return state
 
+    @contextmanager
+    def edit(self) -> Iterator[State]:
+        """短事务。拿到锁后再刷新，避免基于旧快照覆盖另一个进程的进度。"""
+        with workspace_lock(self._workspace):
+            latest = self.refreshed()
+            # 未改变的内存快照也要隔离，防止磁盘写入失败后下一次收藏又带入通关。
+            if latest is self:
+                latest = deepcopy(self)
+            yield latest
+            latest._write()
+            # 保持已有调用者持有的 State 引用有效，只在原子替换成功后同步。
+            self.__dict__.update(vars(latest))
+
     def save(self) -> None:
+        """保存单个快照。交互界面和命令行修改进度时用 edit()。"""
+        with workspace_lock(self._workspace):
+            if self._stamp != self._file_stamp(self._workspace / "state.json"):
+                raise ValueError("学习记录已在其他窗口更新，请重新读取后再保存。")
+            self._write()
+
+    def _write(self) -> None:
         state_path = self._workspace / "state.json"
         payload = {
             "completed": sorted(self.completed),
@@ -134,6 +160,9 @@ class State:
     def mark_done(self, exercise_id: str) -> None:
         self.completed.add(exercise_id)
 
+    def finish_welcome(self) -> None:
+        self.welcome_seen = True
+
     def set_current(self, exercise_id: str) -> None:
         self.current_id = exercise_id
 
@@ -142,6 +171,11 @@ class State:
         if type(level) is not int or level not in (1, 2, 3):
             raise ValueError(f"未知帮助等级：{level}")
         self._progress.setdefault(exercise_id, Progress()).use_help(level)
+
+    def help_used(self, exercise_id: str) -> bool:
+        """本轮是否已查看本题提示或参考解答。"""
+        progress = self._progress.get(exercise_id)
+        return bool(progress and progress.help_used)
 
     def help_counts(self, exercise_id: str) -> tuple[int, int, int]:
         """依次返回一级提示、二级提示和参考答案的累计查看次数。"""

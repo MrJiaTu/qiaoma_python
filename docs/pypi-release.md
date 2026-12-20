@@ -1,6 +1,8 @@
 # PyPI 发布准备
 
-当前交付渠道为 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases)。仓库的构建和验收步骤只生成文件，不会向 PyPI 或 TestPyPI 上传。用户现在可以用 [wheel 安装说明](pypi.md)。
+当前交付渠道为 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases)。仓库的构建和验收步骤只生成文件，不会向 PyPI 或 TestPyPI 上传。安装步骤见 [wheel 安装说明](pypi.md)。
+
+发布页的 `qiaoma-1.0.2.tar.gz` 是供 pip 安装的 Python 源码分发包，随附独立的安装说明。也可直接安装 wheel。需要查看完整文档和离线图集时，请下载 [GitHub 源码 ZIP](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.2.zip)。Windows x64 学员可直接使用 [免安装版](guide.md#第一次使用)。
 
 ## 在本地复核
 
@@ -13,9 +15,9 @@ python -m twine check --strict dist/*
 python tools/check_dist.py dist
 ```
 
-- `build` 先生成源码分发包，再用该包生成 wheel。Twine 检查两份文件的元数据和说明格式。若目录中还有 Windows 便携包或校验文件，请只向 Twine 传入 `.whl` 与 `.tar.gz`。
-- 验收脚本分别创建临时虚拟环境，安装两个包，检查依赖、版本、许可证及 293 套题目、判题脚本和解答。每次安装都会在独立目录初始化学习工作区，运行 `doctor` 并完成第一题。脚本会运行包内代码，只用它检查可信构建。
-- 升级版本时同步更新 `pyproject.toml`、`qiaoma/__init__.py` 与 [PyPI 项目介绍](pypi.md) 中的版本和下载链接。检查介绍中的图片、链接在仓库外也能打开。
+- `build` 先生成源码分发包，再用该包生成 wheel。Twine 检查两份文件的元数据和说明格式。若目录中还有 Windows 免安装包或校验文件，请只向 Twine 传入 `.whl` 与 `.tar.gz`。
+- 验收脚本分别创建临时虚拟环境，安装两个包，检查依赖、版本、许可证及 293 套题目、判题脚本和解答。每次安装都会创建默认和自选两个工作区，在自选目录运行 `doctor`、完成第一题并更新课程。验收还会核对答案和通关记录、下一题的检查命令，以及默认工作区有无意外写入。脚本会运行包内代码，只用它检查可信构建。
+- 升级版本时同步更新 `pyproject.toml`、`qiaoma/__init__.py`、[PyPI 项目介绍](pypi.md)、首页和各份安装说明中的版本及下载链接。检查介绍中的图片、链接在仓库外也能打开。
 
 ## 将来正式发布
 

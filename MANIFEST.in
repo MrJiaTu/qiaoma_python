@@ -1,3 +1,6 @@
 include start.py start.bat start.command
-include docs/*.md docs/brand/qiaoma.ico
+include docs/pypi.md docs/brand/qiaoma.ico
 recursive-include tools *.py *.cs *.txt
+# 完整首页及图集由 GitHub 源码 ZIP 提供。保留 Windows 离线包的使用说明。
+global-exclude README.*
+include tools/windows/README.txt

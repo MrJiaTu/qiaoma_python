@@ -161,7 +161,7 @@ def _judge(report: _Report) -> None:
         )
 
 
-def _workspace(report: _Report, root: Path) -> None:
+def _workspace(report: _Report, root: Path, *, show_commands: bool) -> None:
     try:
         course = _manifest(root)
     except _DATA_ERRORS:
@@ -178,7 +178,9 @@ def _workspace(report: _Report, root: Path) -> None:
         elif not _files_available(root, course, bundled=False):
             report.row(
                 "学习目录",
-                "请核对读写权限。进入标准工作区后用 qiaoma init --path . 补齐文件。",
+                "请核对读写权限。进入标准工作区后用 qiaoma init --path . 补齐文件。"
+                if show_commands
+                else "请核对读写权限。标准课程可用 init --path 指定原学习目录补齐文件。",
                 False,
             )
         else:
@@ -199,7 +201,9 @@ def _workspace(report: _Report, root: Path) -> None:
         )
 
 
-def run_doctor(workspace: Path | None) -> tuple[Text, bool]:
+def run_doctor(
+    workspace: Path | None, *, show_commands: bool = True
+) -> tuple[Text, bool]:
     """收集诊断信息。未创建工作区或未连接交互终端都不影响检查结果。"""
     report = _Report()
     encoding = (getattr(sys.stdout, "encoding", None) or "未知编码").upper()
@@ -209,10 +213,12 @@ def run_doctor(workspace: Path | None) -> tuple[Text, bool]:
     if workspace is None:
         report.row("学习目录", "尚未初始化，首次启动可自动创建。", None)
     else:
-        _workspace(report, workspace)
+        _workspace(report, workspace, show_commands=show_commands)
     if report.ok:
-        report.text.append("\n\n 环境就绪  ·  qiaoma start", "bold green")
-    else:
+        report.text.append("\n\n 环境就绪", "bold green")
+        if show_commands:
+            report.text.append("  ·  qiaoma start", "bold green")
+    elif show_commands:
         report.text.append(
             "\n\n 请处理 × 标记的项目，再运行 qiaoma doctor。", "bold red"
         )
@@ -222,6 +228,10 @@ def run_doctor(workspace: Path | None) -> tuple[Text, bool]:
         try:
             report.text.plain.encode(encoding)
         except (UnicodeError, LookupError):
+            if not show_commands:
+                return Text(
+                    "Checks passed." if report.ok else "Checks failed."
+                ), report.ok
             result = (
                 "Checks passed. Run qiaoma start." if report.ok else "Checks failed."
             )

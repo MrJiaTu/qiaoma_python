@@ -167,6 +167,7 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
         with Vertical():
             yield Static(id="review-tabs")
             yield OptionList()
+            yield Static(id="review-note")
             yield Static("[#a2b8d2]Tab 切换  ↑↓ 选题  Enter 开始  Esc 返回[/]")
 
     def on_mount(self) -> None:
@@ -204,6 +205,11 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             if key != "due":
                 tabs.append(" " if compact else "  ")
         self.query_one("#review-tabs", Static).update(tabs)
+        if self.source == "due":
+            note = "独立副本 · F1 和 Ctrl+R 计求助，F10 不计。"
+        else:
+            note = "这里直接编辑原文件，修改会保存。"
+        self.query_one("#review-note", Static).update(Text(note, "#a2b8d2"))
 
     def _show_source(self) -> None:
         self.set_class(self.source == "targeted", "targeted")

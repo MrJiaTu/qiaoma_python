@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 from pathlib import Path
 
 from rich.console import Console
@@ -35,6 +36,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
+from .core.commands import command
 from .core.manifest import (
     DIFFICULTIES,
     Exercise,
@@ -42,51 +44,43 @@ from .core.manifest import (
     load_manifest,
     reference_code,
 )
-from .core.reset import reset_exercise
+from .core.reset import AnswerChanged, reset_exercise
+from .core.review import review_status
 from .core.runner import run_check
-from .core.state import State
+from .core.state import State, StateReadError
 from .core.upgrade import update_checks, update_course
-from .core.workspace import find_workspace, init_workspace, start_workspace
+from .core.workspace import init_workspace, selected_workspace, start_workspace
 from .widgets.cases import format_cases
 
 console = Console()
 
 
+def _suggest(label: str, *parts: str, workspace: str | Path | None = None) -> None:
+    # Rich 自动换行会把长命令切成多行，复制到终端后参数丢失。
+    console.print(Text(label + command(*parts, workspace=workspace)), soft_wrap=True)
+
+
 def _require_workspace(explicit: str | None) -> Path:
-    workspace = find_workspace(
-        Path(explicit).expanduser() if explicit else None, use_home=not explicit
-    )
+    workspace = selected_workspace(explicit)
     if workspace is None:
-        console.print(
-            "[red]没有找到敲码工作区。[/red]首次使用请运行 qiaoma start，或用 -w 指定已有的学习目录。"
-        )
+        if explicit is not None:
+            console.print("指定的学习目录无效。请核对 -w 后的路径，未切换到其他目录。")
+        else:
+            _suggest("没有找到敲码工作区。首次使用请运行 ", "start")
         raise SystemExit(1)
     return workspace
 
 
 def _cmd_init(args: argparse.Namespace) -> None:
-    path = Path(args.path).expanduser()
+    path = Path(args.path).expanduser().resolve()
     init_workspace(path)
-    console.print(Text(f"工作区已就绪 · {path.resolve()}", style="green"))
-    console.print(
-        Text(f'进入学习工作区后运行 qiaoma，或执行 qiaoma -w "{path.resolve()}"')
-    )
-
-
-def _upgrade_workspace(args: argparse.Namespace) -> Path:
-    workspace = _require_workspace(args.workspace)
-    # 显式路径无效时不能更新自动回退的主目录工作区。
-    if args.workspace and not Path(
-        args.workspace
-    ).expanduser().resolve().is_relative_to(workspace):
-        console.print("[red]指定路径不在学习工作区内。[/red]")
-        raise SystemExit(1)
-    return workspace
+    console.print(Text(f"工作区已就绪 · {path}", style="green"))
+    _suggest("开始练习 · ", "start", workspace=path)
 
 
 def _cmd_update_course(args: argparse.Namespace) -> None:
     try:
-        added, updated = update_course(_upgrade_workspace(args))
+        added, updated = update_course(_require_workspace(args.workspace))
     except (OSError, ValueError) as error:
         console.print(Text(f"课程升级失败 · {error}", style="red"))
         raise SystemExit(1) from error
@@ -105,7 +99,7 @@ def _cmd_update_course(args: argparse.Namespace) -> None:
 
 def _cmd_update_checks(args: argparse.Namespace) -> None:
     try:
-        updated, skipped = update_checks(_upgrade_workspace(args))
+        updated, skipped = update_checks(_require_workspace(args.workspace))
     except OSError as error:
         console.print(Text(f"更新判题文件失败：{error}", style="red"))
         raise SystemExit(1) from error
@@ -148,11 +142,12 @@ def _cmd_next(args: argparse.Namespace) -> None:
     exercise = State.load(workspace).resume_exercise(load_manifest(workspace))
     if exercise is None:
         console.print("所有题目都已完成，恭喜毕业！")
+        _suggest("到期复习 · ", "review", "due", "--start", workspace=args.workspace)
         return
     label = f"  ·  {exercise.difficulty}" if exercise.difficulty else ""
     console.print(Text(f"{exercise.id} {exercise.title}{label}", style="bold"))
     console.print(Text(str(exercise.path(workspace))), soft_wrap=True)
-    console.print(f"检查：qiaoma run {exercise.id}", markup=False)
+    _suggest("检查：", "run", exercise.id, workspace=args.workspace)
 
 
 def _cmd_stats(args: argparse.Namespace) -> None:
@@ -170,11 +165,11 @@ def _cmd_guide(args: argparse.Namespace) -> None:
 
     if args.topic:
         if args.topic not in handbook():
-            console.print("未找到该课题。运行 qiaoma guide 查看目录。")
+            _suggest("未找到该课题。查看目录 · ", "guide", workspace=args.workspace)
             raise SystemExit(1)
         console.print(format_lesson(args.topic))
         return
-    console.print("知识手册 · qiaoma guide 课题编号", style="bold cyan")
+    _suggest("知识手册 · 示例  ", "guide", "variables", workspace=args.workspace)
     for key, lesson in handbook().items():
         console.print(Text(f"{key:<20} {lesson.topic.name}"))
 
@@ -187,6 +182,7 @@ def _cmd_plan(args: argparse.Namespace) -> None:
     manifest = load_manifest(workspace)
     try:
         set_goals(state, new=args.new, review=args.review, challenge=args.challenge)
+        state = state.refreshed()
     except ValueError as error:
         console.print(Text(str(error), style="red"))
         raise SystemExit(1) from error
@@ -197,7 +193,7 @@ def _cmd_plan(args: argparse.Namespace) -> None:
         return
     console.print(format_plan(state, manifest, width=min(console.width, 68)))
     if next_item(state, manifest):
-        console.print("按计划练习 · qiaoma plan --start")
+        _suggest("按计划练习 · ", "plan", "--start", workspace=args.workspace)
 
 
 def _cmd_review(args: argparse.Namespace) -> None:
@@ -213,11 +209,15 @@ def _cmd_review(args: argparse.Namespace) -> None:
         console.print("暂时没有专项练习。有错题后会根据出错次数和课题推荐。")
         return
     if not exercises:
-        console.print(
-            "错题本是空的。"
-            if mistakes
-            else "收藏夹是空的。用 qiaoma favorite 题号 收藏。"
-        )
+        if mistakes:
+            console.print("错题本是空的。")
+        else:
+            _suggest(
+                "收藏夹是空的。收藏示例 · ",
+                "favorite",
+                "variables01",
+                workspace=args.workspace,
+            )
         return
     if args.start:
         from .app import QiaomaApp
@@ -237,14 +237,14 @@ def _cmd_review(args: argparse.Namespace) -> None:
         if args.source == "due":
             due = state.due_date(exercise.id)
             row.append(
-                f"  ·  {state.mastery(exercise.id)}  ·  {due or '待安排'}", "cyan"
+                f"  ·  {state.mastery(exercise.id)}  ·  {review_status(due)}", "cyan"
             )
         if args.source == "targeted":
             row.append(
                 f"  ·  {state.recommendation_reason(manifest, exercise)}", "cyan"
             )
         console.print(row)
-    console.print(f"开始复习：qiaoma review {args.source} --start")
+    _suggest("开始复习：", "review", args.source, "--start", workspace=args.workspace)
 
 
 def _require_exercise(args: argparse.Namespace) -> tuple[Path, State, Exercise]:
@@ -266,8 +266,8 @@ def _require_exercise(args: argparse.Namespace) -> tuple[Path, State, Exercise]:
 
 def _cmd_favorite(args: argparse.Namespace) -> None:
     _, state, exercise = _require_exercise(args)
-    added = state.toggle_favorite(exercise.id)
-    state.save()
+    with state.edit() as latest:
+        added = latest.toggle_favorite(exercise.id)
     action = "已收藏" if added else "已取消收藏"
     console.print(Text(f"{action}：{exercise.id} {exercise.title}"))
 
@@ -277,8 +277,8 @@ def _cmd_hint(args: argparse.Namespace) -> None:
     label = f"  ·  {exercise.difficulty}" if exercise.difficulty else ""
     console.print(Text(f"{exercise.id} {exercise.title}{label}", style="bold"))
     if args.level == 3 and has_reference(exercise):
-        state.record_help(exercise.id, 3)
-        state.save()
+        with state.edit() as latest:
+            latest.record_help(exercise.id, 3)
         console.print("3 / 3  参考解答 · 只读", style="bold cyan")
         console.print(Text(reference_code(exercise)), soft_wrap=True)
         return
@@ -290,70 +290,99 @@ def _cmd_hint(args: argparse.Namespace) -> None:
     if not 1 <= level <= count:
         console.print(f"提示级别应在 1 到 {count} 之间。")
         raise SystemExit(1)
+    with state.edit() as latest:
+        for i in range(1, level + 1):
+            latest.record_help(exercise.id, min(i, 2))
     for i, hint in enumerate(exercise.hints[:level], 1):
-        state.record_help(exercise.id, min(i, 2))
         line = Text(f"提示 {i}: ", style="dim")
         line.append(hint, style="not dim")
         console.print(line)
-    state.save()
     if level < count:
-        console.print(
-            f"下一条：qiaoma hint {exercise.id} --level {level + 1}", markup=False
+        _suggest(
+            "下一条：",
+            "hint",
+            exercise.id,
+            "--level",
+            str(level + 1),
+            workspace=args.workspace,
         )
     elif has_reference(exercise):
-        console.print(
-            f"主动查看参考解答 · qiaoma hint {exercise.id} --level 3", markup=False
+        _suggest(
+            "主动查看参考解答 · ",
+            "hint",
+            exercise.id,
+            "--level",
+            "3",
+            workspace=args.workspace,
         )
 
 
 def _cmd_run(args: argparse.Namespace) -> None:
-    workspace, _, exercise = _require_exercise(args)
+    workspace, state, exercise = _require_exercise(args)
     result = run_check(workspace, exercise)
     if result.counts_as_attempt:
-        state = State.load(workspace)
-        state.record_result(exercise.id, result.status, difficulty=exercise.difficulty)
-        state.save()
+        with state.edit() as latest:
+            latest.record_result(
+                exercise.id, result.status, difficulty=exercise.difficulty
+            )
+        state = latest
     styles = {"passed": "green", "failed": "red", "blocked": "yellow"}
     if result.cases:
         console.print(format_cases(result))
     if result.passed:
-        console.print(
-            f"{state.mastery(exercise.id)}  ·  下次复习 {state.due_date(exercise.id) or '待安排'}"
-        )
+        due = state.due_date(exercise.id)
+        console.print(f"{state.mastery(exercise.id)}  ·  {review_status(due)}")
+        if due is None or due <= date.today():
+            _suggest(
+                "从初始题面复习 · ",
+                "review",
+                "due",
+                "--start",
+                workspace=args.workspace,
+            )
     # 判题消息含学员代码输出，按纯文本渲染
     console.print(Text(result.message, style=styles[result.status]))
     if result.counts_as_attempt and not result.passed:
-        console.print(
-            f"已记入错题本 · 查看提示：qiaoma hint {exercise.id}", markup=False
+        _suggest(
+            "已记入错题本 · 查看提示：", "hint", exercise.id, workspace=args.workspace
         )
     raise SystemExit(0 if result.passed else 1)
 
 
 def _cmd_reset(args: argparse.Namespace) -> None:
     workspace, _, exercise = _require_exercise(args)
+    expected = None
     if not args.yes:
+        path = exercise.path(workspace)
+        if path.is_file():
+            expected = path.read_bytes()
         answer = input(f"确定重置 {exercise.id}（当前修改会丢失）？[y/N] ")
         if answer.strip().lower() not in ("y", "yes"):
             console.print("已取消。")
             return
-    reset_exercise(workspace, exercise)
+    try:
+        reset_exercise(workspace, exercise, expected=expected)
+    except AnswerChanged as error:
+        raise ValueError("等待确认时练习文件已更改，已取消重置。") from error
     console.print(f"[green]已重置：[/green]{exercise.id}")
 
 
 def _cmd_start(args: argparse.Namespace) -> None:
     path = getattr(args, "path", None)
-    if path and args.workspace:
+    if path is not None and args.workspace is not None:
         raise ValueError(
             "请只选一种目录参数。-w 打开已有工作区，--path 可创建新工作区。"
         )
     workspace = (
         _require_workspace(args.workspace)
-        if args.workspace
+        if args.workspace is not None
         else start_workspace(Path(path) if path else None)
     )
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         console.print(Text(f"学习工作区已就绪 · {workspace}"))
-        console.print("请在交互式终端中打开 qiaoma，或用 qiaoma next 查看下一题。")
+        target = workspace if args.workspace is not None or path else None
+        _suggest("在交互式终端中启动 · ", "start", workspace=target)
+        _suggest("查看下一题 · ", "next", workspace=target)
         return
     from .app import QiaomaApp
 
@@ -367,15 +396,16 @@ def _cmd_start(args: argparse.Namespace) -> None:
 def _cmd_doctor(args: argparse.Namespace) -> None:
     from .core.doctor import run_doctor
 
-    if args.workspace:
-        path = Path(args.workspace).expanduser().resolve()
-        workspace = find_workspace(path, use_home=False) or path
-    else:
-        workspace = find_workspace()
-    report, healthy = run_doctor(workspace)
+    workspace = selected_workspace(args.workspace)
+    if args.workspace is not None and workspace is None:
+        # 让自检指出所选目录缺少的文件，不能将其当作未初始化的新用户。
+        workspace = Path(args.workspace).expanduser().resolve()
+    report, healthy = run_doctor(workspace, show_commands=False)
     console.print(report)
     if not healthy:
+        _suggest("处理以上问题后重新自检 · ", "doctor", workspace=args.workspace)
         raise SystemExit(1)
+    _suggest("开始学习 · ", "start", workspace=args.workspace)
 
 
 def _cmd_tui(args: argparse.Namespace, picker: bool) -> None:
@@ -500,12 +530,19 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if getattr(args, "path", None) == "":
+            raise ValueError("请用 --path 指定非空的学习目录。")
+        if args.command == "init" and args.workspace is not None:
+            raise ValueError("初始化学习目录只需使用 init --path，请移除 -w。")
         if args.command is None:
             _cmd_start(args)
         else:
             args.func(args)
     except (OSError, ValueError) as error:
         console.print(Text(f"敲码 · {error}", style="red"))
+        if isinstance(error, StateReadError):
+            target = args.workspace or getattr(args, "path", None)
+            _suggest("检查学习目录 · ", "doctor", workspace=target)
         raise SystemExit(1) from error
 
 

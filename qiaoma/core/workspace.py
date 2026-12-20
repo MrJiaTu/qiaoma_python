@@ -5,6 +5,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from .commands import command
+
 DEFAULT_HOME_NAME = ".qiaoma"
 
 
@@ -75,6 +77,23 @@ def start_workspace(path: Path | None = None) -> Path:
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ValueError(
             f"{target} 已有内容且不是有效的学习工作区。"
-            "请使用 qiaoma start --path 指定一个新目录。"
+            f"请使用 {command('start', '--path')} 指定一个新目录。"
         )
     return init_workspace(target)
+
+
+def selected_workspace(explicit: str | None) -> Path | None:
+    """自动发现可向上查找，显式路径只能指向工作区或其课程子目录。"""
+    if explicit is None:
+        return find_workspace()
+    if not explicit:
+        raise ValueError("请用 -w 指定非空的学习目录。")
+    path = Path(explicit).expanduser().resolve()
+    if not path.is_dir():
+        return None
+    root = find_workspace(path, use_home=False)
+    if root is None or path == root:
+        return root
+    if path.relative_to(root).parts[0] in ("exercises", "checks"):
+        return root
+    return None

@@ -65,6 +65,7 @@ def verify(archive: Path, screenshot: Path) -> None:
         solution = "card_money = 50\nnoodle_price = 12.5\nbalance = card_money - noodle_price\n"
         answer.write_text(solution, encoding="utf-8")
         print(run(exe, "-w", work, "run", "variables01"))
+        run(exe, "-w", work, "update-course")
         run(exe, "start", "--path", work)
         state = json.loads((work / "state.json").read_text(encoding="utf-8"))
         if (
@@ -72,6 +73,16 @@ def verify(archive: Path, screenshot: Path) -> None:
             or answer.read_text(encoding="utf-8") != solution
         ):
             raise RuntimeError("Saved progress or answer lost on restart")
+        command = run(exe, "-w", work, "next")
+        if not any(
+            all(
+                word in line
+                for word in ("Qiaoma.exe", "-w", str(work), "run variables02")
+            )
+            for line in command.splitlines()
+        ):
+            raise RuntimeError(f"Incorrect portable command: {command!r}")
+        run(exe, "-w", work / "missing", "run", "variables01", status=1)
 
         env.pop("NO_COLOR", None)
         env.update(TERM="xterm-256color", COLORTERM="truecolor", FORCE_COLOR="1")

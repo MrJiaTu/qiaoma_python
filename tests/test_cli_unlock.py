@@ -100,7 +100,8 @@ def test_next_resumes_only_accessible_exercises(workspace: Path, capsys, current
     main(["-w", str(workspace), "next"])
     out = capsys.readouterr().out
     assert f"{expected}.py" in out
-    assert f"qiaoma run {expected}" in out
+    assert "qiaoma -w " in out and str(workspace) in out
+    assert f" run {expected}" in out
     assert "年龄计算" not in out
     assert State.load(workspace).current_id == current
 
