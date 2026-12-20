@@ -1,4 +1,5 @@
 """工作区：初始化学习目录、定位当前工作区、访问打包课程。"""
+
 from __future__ import annotations
 
 import shutil
@@ -45,13 +46,35 @@ def _is_workspace(path: Path) -> bool:
 def find_workspace(
     start: Path | None = None,
     fallback_home: Path | None = None,
+    *,
+    use_home: bool = True,
 ) -> Path | None:
     """从 start 向上查找工作区；找不到再看默认主目录 ``~/.qiaoma``。"""
     current = Path(start or Path.cwd()).resolve()
     for candidate in [current, *current.parents]:
         if _is_workspace(candidate):
             return candidate
+    if not use_home:
+        return None
     home = Path(fallback_home) if fallback_home else Path.home() / DEFAULT_HOME_NAME
     if _is_workspace(home):
         return home
     return None
+
+
+def start_workspace(path: Path | None = None) -> Path:
+    """优先使用当前工作区。首次启动仅在新目录或空目录初始化。"""
+    if path is None:
+        found = find_workspace()
+        if found is not None:
+            return found
+        path = Path.home() / DEFAULT_HOME_NAME
+    target = path.expanduser().resolve()
+    if _is_workspace(target):
+        return target
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise ValueError(
+            f"{target} 已有内容且不是有效的学习工作区。"
+            "请使用 qiaoma start --path 指定一个新目录。"
+        )
+    return init_workspace(target)

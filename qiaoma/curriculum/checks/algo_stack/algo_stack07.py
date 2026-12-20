@@ -1,4 +1,12 @@
-src = open("exercises/algo_stack/algo_stack07.py", encoding="utf-8").read()
-assert src.count("for") <= 1, "要求单调栈一次遍历 O(n)"
-assert next_greater([2, 1, 2, 4, 3]) == [4, 2, 4, -1, -1]
-assert next_greater([3, 2, 1]) == [-1, -1, -1]
+for _nums, _greater in (
+    ([2, 1, 2, 4, 3], [4, 2, 4, -1, -1]),
+    ([3, 2, 1], [-1, -1, -1]),
+    ([1, 1, 2], [2, 2, -1]),
+    ([1, 4, 2, 6], [4, 6, 6, -1]),
+):
+    assert next_greater(_nums) == _greater, "找右边第一个严格更大的数，相等的数不算。"
+
+_nums = list(range(400, 0, -1)) + [401]
+assert _check_linear(
+    next_greater, (_nums,), "尝试用单调栈保存还没找到答案的位置，避免逐个向右重新查找。"
+) == [401] * 400 + [-1], "遇到更大的数时，记得处理所有符合条件的位置。"

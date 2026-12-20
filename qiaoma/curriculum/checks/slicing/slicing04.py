@@ -1,1 +1,9 @@
-assert reversed_no == "02806202DD", f"应完整倒序：{reversed_no}"
+_check_cases(
+    "reversed_no",
+    [
+        ("字母加数字", None, "02806202DD"),
+        ("单个字符", {"order_no": "X"}, "X"),
+        ("保留零", {"order_no": "0AB-10"}, "01-BA0"),
+    ],
+    "倒序要保留每个字符，包括数字 0。试试从最后一位逐个向前取。",
+)

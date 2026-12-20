@@ -7,7 +7,7 @@ assert ranking == [("大闸蟹", 500), ("月饼", 300), ("茶叶", 200)], (
 
 # 原样例中的名称升序与销量降序碰巧一致。换一组商品，执行同一段排序代码。
 _path = Path("exercises/closures/closures08.py").resolve()
-_tree = ast.parse(_path.read_text(encoding="utf-8"))
+_tree = ast.parse(_path.read_text(encoding="utf-8-sig"))
 for _stmt in _tree.body:
     if isinstance(_stmt, (ast.Assign, ast.AnnAssign)) and _stmt.value is not None:
         _targets = _stmt.targets if isinstance(_stmt, ast.Assign) else [_stmt.target]

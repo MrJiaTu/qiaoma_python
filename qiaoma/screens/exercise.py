@@ -62,7 +62,9 @@ class Shortcuts(Static):
         two_rows = 75 <= width < 96
         bar = Text()
         for binding in ExerciseScreen.BINDINGS:
-            if not isinstance(binding, Binding) or not (binding.show or two_rows):
+            if not isinstance(binding, Binding) or not (
+                binding.show or (two_rows and binding.key != "f12")
+            ):
                 continue
             if two_rows and binding.key == "f10":
                 bar.append("\n")
@@ -158,6 +160,7 @@ class ExerciseScreen(Screen):
         Binding("f10", "handbook", "手册", priority=True),
         Binding("ctrl+g", "plan", "计划", priority=True),
         Binding("ctrl+r", "reference", "参考解答", priority=True, show=False),
+        Binding("f12", "save_and_check", "检查", priority=True, show=False),
         Binding("ctrl+s", "save_and_check", "检查", priority=True),
         Binding("escape", "app.quit", "退出", priority=True),
     ]
@@ -169,6 +172,7 @@ class ExerciseScreen(Screen):
         open_picker: bool = False,
         review_source: str | None = None,
         show_plan: bool = False,
+        show_welcome: bool = False,
         start_plan: bool = False,
     ) -> None:
         super().__init__()
@@ -177,6 +181,7 @@ class ExerciseScreen(Screen):
         self._open_picker = open_picker
         self._initial_review = review_source
         self._show_plan = show_plan
+        self._show_welcome = show_welcome
         self._start_plan = start_plan
         self._plan_key: str | None = None
         self._review_source: str | None = None
@@ -208,7 +213,9 @@ class ExerciseScreen(Screen):
             self._load_plan_item()
         else:
             self.load_exercise(self.exercise_id, remember=not self._show_plan)
-        if self._show_plan:
+        if self._show_welcome:
+            self.call_after_refresh(self._welcome)
+        elif self._show_plan:
             self.call_after_refresh(self.action_plan)
         elif self._open_picker:
             self.call_after_refresh(self.action_topic_picker)
@@ -311,7 +318,7 @@ class ExerciseScreen(Screen):
             if review == "due" or plan == "review":
                 source = review_starter(exercise)
             else:
-                source = exercise.path(app.workspace).read_text(encoding="utf-8")
+                source = exercise.path(app.workspace).read_text(encoding="utf-8-sig")
         except (ValueError, OSError) as error:
             if not self.editor.text:
                 self.app.exit(message=str(error))
@@ -644,6 +651,23 @@ class ExerciseScreen(Screen):
     def action_handbook(self) -> None:
         topic = self._app_ref.manifest.exercise(self.exercise_id).topic
         self.app.push_screen(HandbookModal(topic))
+
+    def _welcome(self) -> None:
+        from .welcome import WelcomeModal
+
+        self.app.push_screen(WelcomeModal(), self._on_welcome)
+
+    def _on_welcome(self, choice: str | None) -> None:
+        state = self._app_ref.refresh_state()
+        if not state.welcome_seen:
+            state.welcome_seen = True
+            state.save()
+        if choice == "map":
+            self.action_topic_picker()
+        elif choice == "start":
+            self.action_resume_course()
+        else:
+            self.action_plan()
 
     def action_plan(self) -> None:
         self.app.push_screen(PlanModal(self._app_ref), self._on_plan)

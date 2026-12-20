@@ -11,6 +11,8 @@ import json
 import math
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -108,9 +110,11 @@ def _feedback(error: BaseException, exercise_path: str) -> str:
     return f"{message}\n对照题目要求，检查出错时的输入和变量值。"
 
 
-def _replay(source: str, path: str, inputs: dict[str, Any]) -> dict[str, Any]:
+def _replay(
+    source: str | ast.Module, path: str, inputs: dict[str, Any]
+) -> dict[str, Any]:
     """仅在题面输入的首次顶层绑定后换值，后续计算和原始行号不变。"""
-    tree = ast.parse(source, path)
+    tree = ast.parse(source, path) if isinstance(source, str) else source
     body = []
     pending = set(inputs)
     env = {"__name__": "__qiaoma__"}
@@ -146,6 +150,15 @@ def _replay(source: str, path: str, inputs: dict[str, Any]) -> dict[str, Any]:
 
 
 def _matches(value: Any, expected: Any, tolerance: float) -> bool:
+    if isinstance(expected, tuple):
+        return (
+            isinstance(value, tuple)
+            and len(value) == len(expected)
+            and all(
+                _matches(item, target, tolerance)
+                for item, target in zip(value, expected)
+            )
+        )
     if isinstance(expected, bool):
         return value is expected
     if isinstance(expected, (int, float)):
@@ -168,6 +181,55 @@ class _CaseChecks:
         self.cases: list[CaseResult] = []
         self.failure = ""
 
+    @contextmanager
+    def case(self, name: str) -> Iterator[None]:
+        """自定义场景可检查状态变化、文件或异常。单项失败不影响其他场景。"""
+        try:
+            yield
+        except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
+            self.cases.append(CaseResult(name, False))
+            if not self.failure:
+                self.failure = f"{name} · {_feedback(error, self.path)}"
+        else:
+            self.cases.append(CaseResult(name, True))
+
+    def tree(self) -> ast.Module:
+        """创建独立的题面语法树，供检查替换没有预设变量的固定示例。"""
+        return ast.parse(self.source, self.path)
+
+    def replay(
+        self, inputs: dict[str, Any] | None = None, *, tree: ast.Module | None = None
+    ) -> dict[str, Any]:
+        """在新命名空间重跑单个变体，不改写学员源文件。"""
+        return _replay(
+            tree if tree is not None else self.source, self.path, inputs or {}
+        )
+
+    def replay_file(self, filename: str, content: str) -> dict[str, Any]:
+        """只替换文件题的示例写入，原程序仍需自行读取和处理文件。"""
+        from unittest.mock import patch
+
+        original = open
+        target = Path(filename).resolve()
+
+        def open_sample(file, mode="r", *args, **kwargs):
+            stream = original(file, mode, *args, **kwargs)
+            if (
+                "w" in mode
+                and "b" not in mode
+                and not isinstance(file, int)
+                and Path(file).resolve() == target
+            ):
+                # 兼容多次 write、writelines 以及 pathlib.Path.write_text。
+                # 写入真实文件，让 seek、迭代和正常读回保持原有语义。
+                stream.write(content)
+                stream.write = len
+                stream.writelines = lambda lines: None
+            return stream
+
+        with patch("builtins.open", open_sample), patch("io.open", open_sample):
+            return self.replay()
+
     def _evaluate(
         self,
         output: str | tuple[str, ...],
@@ -175,14 +237,12 @@ class _CaseChecks:
         function: str,
     ) -> Any:
         if isinstance(inputs, tuple):
-            env = _replay(self.source, self.path, {})
+            env = self.replay()
             if not callable(env.get(function)):
                 raise TypeError(f"请保留函数 {function} 的定义。")
             return env[function](*inputs)
 
-        env = (
-            self.original if inputs is None else _replay(self.source, self.path, inputs)
-        )
+        env = self.original if inputs is None else self.replay(inputs)
         keys = (output,) if isinstance(output, str) else output
         for key in keys:
             if key not in env:
@@ -203,7 +263,7 @@ class _CaseChecks:
     ) -> None:
         """每行是「场景、输入、期望」。None 检查原例，字典替换输入，元组调用函数。"""
         for name, inputs, expected in samples:
-            try:
+            with self.case(name):
                 value = self._evaluate(output, inputs, function)
                 if required_type and type(value) is not required_type:
                     raise AssertionError(
@@ -211,12 +271,29 @@ class _CaseChecks:
                     )
                 if not _matches(value, expected, tolerance):
                     raise AssertionError(hint)
-            except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
-                self.cases.append(CaseResult(name, False))
-                if not self.failure:
-                    self.failure = f"{name} · {_feedback(error, self.path)}"
-            else:
-                self.cases.append(CaseResult(name, True))
+
+
+def _check_linear(function, args: tuple, advice: str):
+    """在代表性长输入上统计学员代码执行行数，避免按源码中的循环关键字判分。"""
+    filename = function.__code__.co_filename
+    remaining = 32 * len(args[0])
+
+    def count_lines(frame, event, arg):
+        nonlocal remaining
+        if frame.f_code.co_filename != filename:
+            return None
+        if event == "line":
+            remaining -= 1
+            if remaining < 0:
+                raise AssertionError(advice)
+        return count_lines
+
+    previous = sys.gettrace()
+    sys.settrace(count_lines)
+    try:
+        return function(*args)
+    finally:
+        sys.settrace(previous)
 
 
 def _execute(exercise_path: str, check_path: str) -> CheckResult:
@@ -224,8 +301,15 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
     namespace: dict[str, Any] = {"__name__": "__qiaoma__"}
     for path in (exercise_path, check_path):
         try:
-            source = Path(path).read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
+            source = Path(path).read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            name = "题目" if path == exercise_path else "检查"
+            return CheckResult(
+                "failed",
+                f"无法读取{name}文件，请保存为 UTF-8 后重试。",
+                internal_error=True,
+            )
+        except OSError:
             return CheckResult(
                 "failed", "判题出错：无法读取题目或检查文件。", internal_error=True
             )
@@ -247,6 +331,7 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
         if path == exercise_path:
             checks = _CaseChecks(exercise_path, source, namespace)
             namespace["_check_cases"] = checks
+            namespace["_check_linear"] = _check_linear
     if checks.failure:
         return CheckResult("failed", checks.failure, cases=tuple(checks.cases))
     return CheckResult("passed", "全部检查通过！", cases=tuple(checks.cases))
@@ -256,10 +341,16 @@ def run_check(
     workspace: Path,
     exercise: Exercise,
     timeout: float = 10.0,
+    *,
+    draft: str | None = None,
 ) -> CheckResult:
-    """运行一道题的隐藏检查，永不抛异常，统一返回 CheckResult。"""
+    """检查工作区练习或独立复习草稿。文件与启动异常均不计入学习记录。"""
     try:
-        return _run_check(workspace, exercise, timeout)
+        return _run_check(workspace, exercise, timeout, draft)
+    except UnicodeDecodeError:
+        return CheckResult(
+            "failed", "无法读取题目文件，请保存为 UTF-8 后重试。", internal_error=True
+        )
     except Exception as error:  # noqa: BLE001  判题入口统一返回内部错误
         return CheckResult("failed", f"判题出错：{error}", internal_error=True)
 
@@ -268,15 +359,52 @@ def _run_check(
     workspace: Path,
     exercise: Exercise,
     timeout: float,
+    draft: str | None,
 ) -> CheckResult:
+    from .manifest import has_reference
+
     workspace = workspace.resolve()
-    source = exercise.path(workspace).read_text(encoding="utf-8")
+    source = (
+        draft
+        if draft is not None
+        else exercise.path(workspace).read_text(encoding="utf-8-sig")
+    )
     if has_not_done_marker(source):
         return CheckResult(
             "blocked",
             "这道题还带着「我还没做完」标记：先修复代码，再删除标记所在行。",
         )
 
+    # 这些题的样例会读写固定名称的文件，甚至清理整个 tmp_build 目录。
+    # 仅给内置题切换工作目录，自定义课程仍可访问自己的相对路径数据。
+    uses_files = exercise.topic == "files" or exercise.id in {
+        "exceptions05",
+        "generators08",
+        "context05",
+        "context07",
+    }
+    if draft is None:
+        if not uses_files or not has_reference(exercise):
+            return _run_child(workspace, exercise, timeout)
+    elif not has_reference(exercise):
+        return CheckResult("failed", "该练习没有内置题面。", internal_error=True)
+
+    from shutil import copyfile
+    from tempfile import TemporaryDirectory
+
+    # 检查脚本可能相对 cwd 再次访问题面，保留两个文件在工作区的原始布局。
+    with TemporaryDirectory(prefix="qiaoma-check-") as folder:
+        root = Path(folder)
+        target = exercise.path(root)
+        check = exercise.check_path(root)
+        target.parent.mkdir(parents=True)
+        check.parent.mkdir(parents=True)
+        target.write_text(source, encoding="utf-8")
+        copyfile(exercise.check_path(workspace), check)
+        return _run_child(root, exercise, timeout)
+
+
+def _run_child(workspace: Path, exercise: Exercise, timeout: float) -> CheckResult:
     try:
         proc = subprocess.run(
             [
@@ -289,6 +417,7 @@ def _run_check(
                 str(exercise.check_path(workspace)),
             ],
             check=False,
+            stdin=subprocess.DEVNULL,  # 自动检查不能抢走编辑器的键盘输入。
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,

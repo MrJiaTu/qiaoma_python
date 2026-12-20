@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "qiaoma"
-version = "0.9.0"
+version = "1.0.0"
 description = "敲码：在终端里手敲 Python 代码学习 —— rustlings/pythonlings 风格的中文练习工具"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "qiaoma" }]
 dependencies = [
     "textual>=0.60",
@@ -22,6 +22,11 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
 ]
+
+[project.urls]
+Homepage = "https://github.com/MrJiaTu/qiaoma_python"
+Issues = "https://github.com/MrJiaTu/qiaoma_python/issues"
+Releases = "https://github.com/MrJiaTu/qiaoma_python/releases"
 
 [project.scripts]
 qiaoma = "qiaoma.cli:main"

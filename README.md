@@ -2,20 +2,44 @@
 
 在终端里**手敲代码**学 Python。先修复饭卡找零、公交充值等日常场景中的错误，再独立编写函数、完成小项目。全课共有 **293 道中文练习**。
 
-[**查看完整操作流程，17 张实机截图**](docs/v0.9.0.md) · [今日计划](docs/images/v0.9.0/plan.png) · [知识手册](docs/images/v0.9.0/guide.png) · [间隔复习](docs/images/v0.9.0/copy.png) · [学习报告](docs/images/v0.9.0/report.png)
+[**下载 v1.0.0 压缩包**](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip) · [**19 张实际操作截图**](docs/v1.0.0.md) · [发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.0) · [旧版升级](#从旧版升级)
 
-![饭卡题只写 37.5 时，四种消费场景仅通过一种](docs/images/v0.9.0/cases.png)
+![在敲码里试写一个彩笔算式](docs/images/v1.0.0/trial.png)
 
-## v0.9.0 学习流程
+## 第一次使用
 
-1. **选择今日计划**。运行 `qiaoma`，按 Enter 开始。默认目标是 3 道到期复习、4 道新题、1 道挑战，做完一题后重新选题。用 ↑↓ 选择目标，←→ 调整数量，0 关闭该项。设置保存在工作区。
+需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)，首次启动需联网。**解压整个下载包**到可写目录，选择对应的启动方式。
+
+| 系统 | 在解压目录中启动 |
+| --- | --- |
+| Windows | 双击 `start.bat`，或在 PowerShell 运行 `py -3 start.py` |
+| macOS | 在终端运行 `sh start.command` 或 `python3 start.py` |
+| Linux | 在终端运行 `python3 start.py`，需要当前 Python 的 `venv` 和 `pip` |
+
+启动器在解压目录的 `.qiaoma-run` 中准备独立环境，以后启动会复用它。请保留解压目录。学员代码和进度另存于学习工作区。敲码会优先打开当前目录或上级目录的工作区，找不到时自动使用或创建用户主目录中的 `.qiaoma`。要另选新目录，可运行 `python3 start.py start --path "我的练习"`。
+
+1. 首次打开按 Enter 试写。把选中的加号替换成乘号 `*`，再按 Enter。热身不会保存到正式练习。
+2. 按 Enter 进入「食堂饭卡找零」。保留输入变量，修正计算，再删除整行 `# 我还没做完`。
+3. 按 **Ctrl+S 或 F12** 检查。通过后按 F9 可以暂停跳题。下次打开时，从今日计划继续，也可以用 F4 自由选课。
+
+![首次启动的三步教学](docs/images/v1.0.0/welcome.png)
+
+**遇到启动问题**，在解压目录运行 `python3 start.py doctor`。Windows 可将 `python3` 换成 `py -3`。自检会查看依赖、终端、课程文件和学习进度，在临时目录运行内置样例。若进度文件无法读取，请先保留原文件和练习目录，再从备份恢复。
+
+下文使用安装后的 `qiaoma` 命令。使用解压包时，把命令开头的 `qiaoma` 换成 `python3 start.py` 或 `py -3 start.py` 即可。例如 `python3 start.py tour` 可以再次打开引导。
+
+## v1.0.0 学习流程
+
+1. **选择今日计划**。完成新手引导后，运行 `qiaoma`，按 Enter 开始。默认目标是 3 道到期复习、4 道新题、1 道挑战，做完一题后重新选题。用 ↑↓ 选择目标，←→ 调整数量，0 关闭该项。设置保存在工作区。
 2. **边写边查**。按 F10 打开当前课题的知识手册。32 门课题都有说明、独立示例、输出、易错点和练习。按 Esc 回到原代码。
-3. **检查不同输入**。变量、字符串、条件、循环、列表和函数中的 55 道题共设 176 个具名场景。保留题面提供的顶层输入变量或函数定义，检查器会换值重跑，列出每项结果。另有 16 道题加强了算法、并发等要求的检查。
+3. **检查不同输入**。初级课程中 115 道题共设 358 个具名场景，涵盖字典、文件读写、异常处理和类等内容。保留题面提供的输入和函数签名，检查器会验证不同输入、边界和状态变化并逐项反馈。
 4. **看通关状态**。F3 列表和编辑器会区分未学习、待订正、已完成、独立完成和已掌握。F1 提示和 Ctrl+R 参考解答会记录求助，查看知识手册不计入。
 5. **隔天重做**。按 F7 再按 D，从独立副本开始到期复习。复习不覆盖原答案，不占用课程续学位置。
 6. **回看学习报告**。按 F5 再按 Tab，查看独立完成率、求助次数、近 30 天热力图、薄弱课题和各课题掌握度。
 
-![学习报告，使用预置演示学习记录](docs/images/v0.9.0/report.png)
+![订单金额在三种场景下的判题结果](docs/images/v1.0.0/cases.png)
+
+[学习报告](docs/images/v1.0.0/report.png) · [知识手册](docs/images/v1.0.0/guide.png) · [间隔复习示例](docs/images/v0.9.0/copy.png)
 
 ## 特色
 
@@ -27,85 +51,48 @@
 - **错题本、收藏夹和专项练习**可独立复习。专项练习会标明每道题的推荐理由。复习结束后按 F8 继续原先的课程。
 - **顺序解锁**允许自由选择课题，课题内完成一题才解锁下一题。锁定题显示为 `🔒 题号 ???`。
 
-## 安装
+## 用 pip 或 uv 安装
 
-需要 Python 3.10+。把仓库克隆到本地后，在仓库根目录执行。
-
-**uv（推荐）**
-
-需要先装 uv：https://docs.astral.sh/uv/
-
-uv 能自己下载并管理 Python 版本，不用自己找安装包：
+如果习惯在终端中管理 Python，可在已有的虚拟环境中运行以下命令。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
 
 ```bash
-uv python list                  # 看本机有哪些 Python 版本
-uv python install 3.12          # 装一个 3.10+ 的版本（不写版本号就取最新稳定版）
-
-uv venv --python 3.12           # 用它建虚拟环境
-uv pip install -e .
+python -m pip install https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip
+qiaoma doctor
+qiaoma
 ```
 
-想让整个项目固定用某个版本，执行 `uv python pin 3.12`，它会在项目里写一个 `.python-version` 文件。
+使用 uv 时也可以执行 `uv tool install https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
 
-**pip + venv**
+## 从旧版升级
 
-```bash
-python -m venv .venv
-
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-# macOS / Linux
-source .venv/bin/activate
-
-pip install -e .
-```
-
-要跑测试就换成开发依赖：`pip install -e ".[dev]"`（uv 用户 `uv pip install -e ".[dev]"`）。
-
-### 从旧版升级到 v0.9.0
-
-在原虚拟环境中安装新版本，然后进入学习工作区更新课程。无需重新初始化。
+在原虚拟环境中更新程序，然后**进入原来的学习目录**更新课程。不用重新初始化。
 
 ```bash
-python -m pip install --upgrade https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v0.9.0.zip
+python -m pip install --upgrade https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.0.zip
 qiaoma --version
-cd ~/qiaoma-workspace    # 换成实际的学习目录
 qiaoma update-course
+qiaoma doctor
+qiaoma
 ```
 
-从源码开发的用户也可以在更新仓库后重新执行 `pip install -e .`，再回到学习目录运行 `qiaoma update-course`。
-
-- 从 v0.8.0 升级会更新 71 份判题文件和 1 份题面，修正 `interview_basics07` 中的函数名。仅替换内容仍与旧版一致的原文件，保留改过的答案和自定义判题。
-- 从 v0.2.0、v0.6.0 和 v0.7.0 的标准课程升级还会补齐 13 道实战练习，以及难度和提示。
-- 升级不改写 `state.json`，也不重新判分。完成原来 280 题的学习者会获得「主课通关」，可从实战第 1 题继续。完成 293 题后获得「全课通关」。
-- 如果你自行改过 `info.toml` 或新增题目与已有文件冲突，命令会在写入前停止。可以用 `qiaoma init --path ~/qiaoma-v09` 在新目录体验标准课程，保留原工作区。
-- 新建工作区自带最新课程。多次执行升级命令不会重置代码。
-
-## 快速开始
-
-敲码会在本机子进程中运行练习和检查代码。请只打开可信的学习工作区。
-
-命令要在同一个虚拟环境里执行。uv 用户也可以不加激活，直接用 `uv run`：
-
-```bash
-qiaoma init --path ~/qiaoma-workspace   # 创建学习工作区（题目副本）
-cd ~/qiaoma-workspace
-qiaoma                                  # 打开今日计划，按 Enter 开始
-
-# uv 用户等价写法
-uv run qiaoma init --path ~/qiaoma-workspace
-```
+- 已验证 v0.2.0、v0.6.0、v0.7.0、v0.8.0 和 v0.9.0 标准课程。v0.9.0 升级最多更新 85 份原版题面和 65 份判题文件。更早版本还会补齐缺失的课程更新。
+- `update-course` 仅更新与历史原件匹配的文件，保留已编辑的答案、自定义判题及 `state.json`。可以重复执行。自定义课程清单或新增文件冲突会在写入前提示。
+- 旧进度直接进入今日计划。想体验新手教学，运行 `qiaoma tour`。使用解压包升级时，也可以在解压目录运行 `python3 start.py -w "原学习目录" update-course`，然后运行 `python3 start.py -w "原学习目录"`。
+- 仅打开可信的学习工作区。判题会执行本机代码。14 道使用固定相对路径的内置文件练习在临时目录中检查，避免覆盖学习目录的同名文件。直接运行练习脚本时不提供这项保护，子进程也不提供安全沙箱。
 
 ## 命令一览
 
 | 命令 | 说明 |
 | --- | --- |
-| `qiaoma` | 打开今日计划，Enter 开始，F4 自由选课，Esc 进入编辑器 |
+| `qiaoma` 或 `qiaoma start` | 初次自动准备工作区，之后打开今日计划 |
+| `qiaoma start --path "学习目录"` | 打开已有学习目录，或在新目录、空目录中初始化 |
+| `qiaoma tour` | 重看新手引导，Esc 跳过 |
+| `qiaoma doctor` | 检查安装、依赖、终端、判题和学习记录 |
 | `qiaoma learn` | 直接续做上次的未完成题，或从第一道未完成题开始 |
 | `qiaoma plan` | 查看计划，加 `--start` 直接开始。`--new 4 --review 3 --challenge 1` 设置每日目标，单项可选 0 到 99 |
 | `qiaoma guide` | 查看手册目录，`qiaoma guide variables` 打开变量与类型 |
 | `qiaoma init --path <目录>` | 创建学习工作区 |
-| `qiaoma update-course` | 将旧工作区的标准课程升级到 v0.9.0 |
+| `qiaoma update-course` | 将旧工作区的标准课程升级到 v1.0.0 |
 | `qiaoma update-checks` | 保留 v0.7.0 命令，只更新当时修复的 5 个旧判题文件 |
 | `qiaoma topics` | 打开课程地图，通关后也可使用 |
 | `qiaoma list` | 查看各课题进度。加 `--difficulty 基础`、`进阶` 或 `挑战` 可按难度列出已解锁题目 |
@@ -152,7 +139,7 @@ qiaoma next
 | F9 | 通过后暂停自动跳题，再按一次进入下一题 |
 | F10 | 打开或关闭知识手册，左右翻页，上下滚动 |
 | Ctrl+G | 查看和调整今日计划 |
-| Ctrl+S | 保存并立即检查，到期复习只检查临时副本 |
+| Ctrl+S 或 F12 | 保存并立即检查，到期复习只检查临时副本 |
 | Esc / Ctrl+Q | 退出并保存普通练习。离开复习副本会丢弃副本草稿。弹窗内 Esc 逐级返回 |
 
 ## 做题流程
@@ -231,6 +218,8 @@ docs/design/               # 设计说明（顺序解锁、课题导航）
 ```
 
 ## 参与开发
+
+克隆仓库后，在项目根目录的虚拟环境中安装开发依赖并运行测试。
 
 ```bash
 pip install -e ".[dev]"

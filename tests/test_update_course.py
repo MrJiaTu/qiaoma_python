@@ -16,7 +16,10 @@ def old(tmp_path, monkeypatch):
     root = tmp_path / "student"
     root.mkdir()
     # 取不含实战轨道的子清单来模拟旧版，测试无需检出历史提交。
-    metadata = (packaged_curriculum() / "info.toml").read_bytes()
+    # Windows 检出的清单可能是 CRLF，统一后再构造旧版，避免生成 CRCRLF。
+    metadata = (
+        (packaged_curriculum() / "info.toml").read_bytes().replace(b"\r\n", b"\n")
+    )
     core = metadata.split(b'[[topics]]\nid = "practice"')[0]
     monkeypatch.setattr(upgrade, "_OLD_MANIFEST", sha256(core).hexdigest())
     (root / "info.toml").write_bytes(core.replace(b"\n", b"\r\n"))

@@ -9,4 +9,4 @@
 
 # 我还没做完
 height_cm = 165
-height_m = height_cm * 100  # 165 米？那可不是身高，是栋楼。
+height_m = height_cm * 100  # 换算成米后，数值怎么变大了？

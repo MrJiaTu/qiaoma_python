@@ -63,6 +63,7 @@ class QiaomaApp(App):
         review_source: str | None = None,
         *,
         show_plan: bool = False,
+        show_welcome: bool = False,
         start_plan: bool = False,
     ) -> None:
         super().__init__()
@@ -72,6 +73,7 @@ class QiaomaApp(App):
         self._start_with_picker = start_with_picker
         self._review_source = review_source
         self._show_plan = show_plan
+        self._show_welcome = show_welcome
         self._start_plan = start_plan
 
     def refresh_state(self) -> State:
@@ -110,6 +112,7 @@ class QiaomaApp(App):
             open_picker=self._start_with_picker,
             review_source=self._review_source,
             show_plan=self._show_plan,
+            show_welcome=self._show_welcome,
             start_plan=self._start_plan,
         )
         self.push_screen(screen)

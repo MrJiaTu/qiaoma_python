@@ -88,7 +88,7 @@ def load_manifest(workspace: Path) -> Manifest:
     info_path = Path(workspace) / "info.toml"
     if not info_path.is_file():
         raise FileNotFoundError(f"不是敲码工作区（缺少 info.toml）：{workspace}")
-    data = tomllib.loads(info_path.read_text(encoding="utf-8"))
+    data = tomllib.loads(info_path.read_text(encoding="utf-8-sig"))
     topics = [Topic(**entry) for entry in data.get("topics", [])]
     exercises = [Exercise(**entry) for entry in data.get("exercises", [])]
     return Manifest(topics=topics, exercises=exercises)

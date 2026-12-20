@@ -44,7 +44,8 @@ async def test_manual_check_cancels_pending_auto_check(workspace, monkeypatch):
         screen.editor.load_text("change = 0")
         await pilot.pause()
         await pilot.press("ctrl+s")
-        await pilot.pause(0.8)
+        await pilot.pause(0.8)  # 覆盖自动检查的防抖周期
+        await app.workers.wait_for_complete()
         state = State.load(workspace)
         assert state.stats(app.manifest).attempts == 1
         assert state.mistakes == {"variables01"}

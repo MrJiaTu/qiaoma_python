@@ -38,10 +38,11 @@ async def test_save_and_check_advances_on_pass(workspace: Path, fast_ui, monkeyp
     async with app.run_test(size=(100, 32)) as pilot:
         await pilot.pause()
         await pilot.press("ctrl+s")
-        await pilot.pause(0.5)
+        # 新平台第一次启动判题子进程可能超过 0.5 秒。
+        await app.workers.wait_for_complete()
         state = State.load(workspace)
         assert state.is_done("variables01")
-        await pilot.pause(1.0)  # 等待自动进入下一题
+        await pilot.pause(0.25)  # 快速界面的跳转延迟为 0.1 秒
         assert app.screen.exercise_id == "variables02"  # type: ignore[union-attr]
 
 
@@ -55,7 +56,7 @@ async def test_blocked_exercise_shows_marker_message(workspace: Path, fast_ui):
         screen.load_exercise("variables02")
         await pilot.pause()
         await pilot.press("ctrl+s")
-        await pilot.pause(0.5)
+        await app.workers.wait_for_complete()
         assert "我还没做完" in str(screen.result_panel.render())
 
 

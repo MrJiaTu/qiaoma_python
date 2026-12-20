@@ -2,7 +2,10 @@
 
 用法::
 
-    qiaoma                     # 打开今日计划
+    qiaoma                     # 首次自动初始化，之后打开今日计划
+    qiaoma start --path <dir>  # 指定学习目录并开始
+    qiaoma tour                # 重看新手引导
+    qiaoma doctor              # 检查安装与学习目录
     qiaoma learn               # 直接续学
     qiaoma plan --start        # 按计划练习
     qiaoma guide variables     # 查看变量与类型手册
@@ -43,18 +46,19 @@ from .core.reset import reset_exercise
 from .core.runner import run_check
 from .core.state import State
 from .core.upgrade import update_checks, update_course
-from .core.workspace import find_workspace, init_workspace
+from .core.workspace import find_workspace, init_workspace, start_workspace
 from .widgets.cases import format_cases
 
 console = Console()
 
 
 def _require_workspace(explicit: str | None) -> Path:
-    workspace = find_workspace(Path(explicit) if explicit else None)
+    workspace = find_workspace(
+        Path(explicit).expanduser() if explicit else None, use_home=not explicit
+    )
     if workspace is None:
         console.print(
-            "[red]还没有敲码工作区。[/red]请先运行：\n"
-            "    qiaoma init --path ~/qiaoma-workspace"
+            "[red]没有找到敲码工作区。[/red]首次使用请运行 qiaoma start，或用 -w 指定已有的学习目录。"
         )
         raise SystemExit(1)
     return workspace
@@ -63,14 +67,18 @@ def _require_workspace(explicit: str | None) -> Path:
 def _cmd_init(args: argparse.Namespace) -> None:
     path = Path(args.path).expanduser()
     init_workspace(path)
-    console.print(f"[green]工作区已就绪：[/green]{path}")
-    console.print(f"接下来运行：\n    cd {path}\n    qiaoma")
+    console.print(Text(f"工作区已就绪 · {path.resolve()}", style="green"))
+    console.print(
+        Text(f'进入学习工作区后运行 qiaoma，或执行 qiaoma -w "{path.resolve()}"')
+    )
 
 
 def _upgrade_workspace(args: argparse.Namespace) -> Path:
     workspace = _require_workspace(args.workspace)
     # 显式路径无效时不能更新自动回退的主目录工作区。
-    if args.workspace and not Path(args.workspace).resolve().is_relative_to(workspace):
+    if args.workspace and not Path(
+        args.workspace
+    ).expanduser().resolve().is_relative_to(workspace):
         console.print("[red]指定路径不在学习工作区内。[/red]")
         raise SystemExit(1)
     return workspace
@@ -332,11 +340,49 @@ def _cmd_reset(args: argparse.Namespace) -> None:
     console.print(f"[green]已重置：[/green]{exercise.id}")
 
 
+def _cmd_start(args: argparse.Namespace) -> None:
+    path = getattr(args, "path", None)
+    if path and args.workspace:
+        raise ValueError(
+            "请只选一种目录参数。-w 打开已有工作区，--path 可创建新工作区。"
+        )
+    workspace = (
+        _require_workspace(args.workspace)
+        if args.workspace
+        else start_workspace(Path(path) if path else None)
+    )
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        console.print(Text(f"学习工作区已就绪 · {workspace}"))
+        console.print("请在交互式终端中打开 qiaoma，或用 qiaoma next 查看下一题。")
+        return
+    from .app import QiaomaApp
+
+    state = State.load(workspace)
+    first = not state.welcome_seen and not state.completed and not state.current_id
+    QiaomaApp(
+        workspace, show_plan=True, show_welcome=first or args.command == "tour"
+    ).run()
+
+
+def _cmd_doctor(args: argparse.Namespace) -> None:
+    from .core.doctor import run_doctor
+
+    if args.workspace:
+        path = Path(args.workspace).expanduser().resolve()
+        workspace = find_workspace(path, use_home=False) or path
+    else:
+        workspace = find_workspace()
+    report, healthy = run_doctor(workspace)
+    console.print(report)
+    if not healthy:
+        raise SystemExit(1)
+
+
 def _cmd_tui(args: argparse.Namespace, picker: bool) -> None:
     workspace = _require_workspace(args.workspace)
     from .app import QiaomaApp
 
-    QiaomaApp(workspace, start_with_picker=picker, show_plan=args.command is None).run()
+    QiaomaApp(workspace, start_with_picker=picker).run()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -351,6 +397,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--workspace", "-w", default=None, help="指定工作区目录（默认自动探测）"
     )
     sub = parser.add_subparsers(dest="command")
+
+    p_start = sub.add_parser("start", help="自动准备学习目录，首次进入新手引导")
+    p_start.add_argument(
+        "--path", help="新建或打开指定学习目录，默认使用当前工作区或 ~/.qiaoma"
+    )
+    p_start.set_defaults(func=_cmd_start)
+    sub.add_parser("tour", help="重看交互式新手引导").set_defaults(func=_cmd_start)
+    sub.add_parser("doctor", help="检查安装、终端、判题和学习工作区").set_defaults(
+        func=_cmd_doctor
+    )
 
     p_init = sub.add_parser("init", help="创建学习工作区")
     p_init.add_argument(
@@ -434,12 +490,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    # Windows 重定向到文件或管道时默认代码页可能不支持中文、勾号和进度条。
+    for output in (sys.stdout, sys.stderr):
+        if output and not output.isatty() and hasattr(output, "reconfigure"):
+            try:
+                "敲码 ✓ ─".encode(output.encoding)
+            except (LookupError, UnicodeEncodeError):
+                output.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command is None:
-        _cmd_tui(args, picker=False)
-        return
-    args.func(args)
+    try:
+        if args.command is None:
+            _cmd_start(args)
+        else:
+            args.func(args)
+    except (OSError, ValueError) as error:
+        console.print(Text(f"敲码 · {error}", style="red"))
+        raise SystemExit(1) from error
 
 
 if __name__ == "__main__":  # pragma: no cover

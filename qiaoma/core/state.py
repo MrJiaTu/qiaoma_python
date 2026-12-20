@@ -28,6 +28,7 @@ class State:
         self._workspace = Path(workspace)
         self.completed = completed
         self.current_id = current_id
+        self.welcome_seen = False
         self.favorites: set[str] = set()
         self.mistakes: set[str] = set()
         self.failure_counts: Counter[str] = Counter()
@@ -59,9 +60,21 @@ class State:
         stamp = cls._file_stamp(state_path)
         if stamp is None:
             return cls(workspace, completed=set(), current_id=None)
-        data = json.loads(state_path.read_text(encoding="utf-8"))
-        state = cls(workspace, set(data.get("completed", [])), data.get("current"))
+        try:
+            data = json.loads(state_path.read_text(encoding="utf-8-sig"))
+            state = cls._from_data(workspace, data)
+        except (ValueError, TypeError, AttributeError, KeyError) as error:
+            raise ValueError(
+                "无法读取 state.json，原记录已保留。请运行 qiaoma doctor 检查工作区。"
+            ) from error
         state._stamp = stamp
+        return state
+
+    @classmethod
+    def _from_data(cls, workspace: Path, data: dict) -> State:
+        state = cls(workspace, set(data.get("completed", [])), data.get("current"))
+        # 已有进度的老用户保持原来的启动体验，可以用 qiaoma tour 主动打开引导。
+        state.welcome_seen = data.get("welcome_seen", True)
         state.favorites = set(data.get("favorites", []))
         state.mistakes = set(data.get("mistakes", []))
         # 旧版只有错题集合，无法从每日总量反推出各题错过几次。
@@ -87,6 +100,7 @@ class State:
         payload = {
             "completed": sorted(self.completed),
             "current": self.current_id,
+            "welcome_seen": self.welcome_seen,
             "favorites": sorted(self.favorites),
             "mistakes": sorted(self.mistakes),
             "failure_counts": self.failure_counts,
