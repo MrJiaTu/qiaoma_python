@@ -31,6 +31,13 @@ Get-FileHash .\qiaoma-1.0.2-windows-x64.zip -Algorithm SHA256
 
 ## Code signing policy
 
+敲码正在申请 SignPath Foundation 的免费开源代码签名服务。当前尚未获得签名，以下分工适用于申请获批后的签名流程。
+
+- [MrJiaTu](https://github.com/MrJiaTu) 负责提交代码、审查外部贡献及构建脚本，并逐次人工批准签名请求。签名前须核对源码版本、构建来源和待签名文件。仓库和签名服务均须使用多因素认证。
+- 申请获批并启用签名后，已签名版本将注明 “Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)”。
+
+Qiaoma is applying for free code signing from SignPath Foundation. Current releases are unsigned. [MrJiaTu](https://github.com/MrJiaTu) is the author, reviewer and signing approver. Every signing request requires manual approval. Only the Qiaoma launcher built from this repository is in scope. See the [privacy policy](#隐私与本地执行) below.
+
 **v1.0.2 的 `Qiaoma.exe` 未签名。** 目前请从上方的 GitHub 发布页下载并核对文件。若今后启用签名，签名范围仅包含本项目从 [C# 源码](../tools/windows/Qiaoma.cs) 构建的启动器，保留随附的 Python 和第三方运行库原件。签名后应验证签名与时间戳，重新打包和验收，再生成下载校验值。
 
 ### 隐私与本地执行
