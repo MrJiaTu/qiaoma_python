@@ -266,7 +266,7 @@ python -m pytest -q        # 全量测试（含 293 题参考解答可解性验�
 添加新课题时，在 `qiaoma/curriculum/` 的 `exercises/`、`checks/` 增加镜像文件，
 在 `info.toml` 登记课题、题号、难度和前两级提示，在 `handbook.toml` 增加课题讲解与示例，并在 `qiaoma/curriculum/solutions/` 补上参考解答。
 
-构建和验收详见 [Windows 与 GitHub 发布流程](distribution.md) 和 [Python 分发包与 PyPI 准备](pypi-release.md)。
+构建和验收详见 [Windows 与 GitHub 发布流程](distribution.md) 和 [Python 分发包与 PyPI 可信发布](pypi-release.md)。
 
 ## 致谢
 

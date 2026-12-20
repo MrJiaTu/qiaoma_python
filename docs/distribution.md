@@ -29,6 +29,18 @@ python tools/test_windows.py $archive --screenshot dist/windows-welcome.svg
 Get-FileHash .\qiaoma-1.0.2-windows-x64.zip -Algorithm SHA256
 ```
 
+## Code signing policy
+
+**v1.0.2 的 `Qiaoma.exe` 未签名。** 目前请从上方的 GitHub 发布页下载并核对文件。若今后启用签名，签名范围仅包含本项目从 [C# 源码](../tools/windows/Qiaoma.cs) 构建的启动器，保留随附的 Python 和第三方运行库原件。签名后应验证签名与时间戳，重新打包和验收，再生成下载校验值。
+
+### 隐私与本地执行
+
+Windows 免安装版可以离线使用。敲码将练习、草稿和进度保存在本机，不会自动上传这些内容。源码版首次启动和用 pip 安装时需要联网获取依赖。判题在本机运行工作区中的 Python 代码，子进程可以读写文件和访问网络。请只运行可信代码。
+
+### 卸载 Windows 免安装版
+
+关闭敲码，备份整个学习目录。如果学习目录位于程序文件夹内，先将它移到别处，然后删除解压出的 `Qiaoma` 文件夹即可。默认学习目录 `%USERPROFILE%\.qiaoma` 可以保留，以便下次继续练习。移动过的目录请用 `-w` 指定新路径。
+
 ## 发布流程
 
 1. 更新 [项目元数据](../pyproject.toml)、[程序版本](../qiaoma/__init__.py)、[PyPI 简介](pypi.md) 和下载链接。先在本地运行测试和 [Python 包验收](pypi-release.md#在本地复核)。

@@ -27,7 +27,7 @@
 
 **Windows 10 / 11 x64**　[下载免安装版 ZIP](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-windows-x64.zip)，右键选择「全部解压」，打开 `Qiaoma` 文件夹，双击 `Qiaoma.exe`。请保留旁边的 `runtime` 文件夹。无需安装 Python，第一次就能离线练习。
 
-程序尚未签名。如果 Windows 提示发布者未知，请核对下载来源和 [SHA-256 校验值](docs/distribution.md#验证下载)。
+程序尚未签名。如果 Windows 提示发布者未知，请核对下载来源和 [SHA-256 校验值](docs/distribution.md#验证下载)。[Code signing policy · 签名、隐私与卸载](docs/distribution.md#code-signing-policy)
 
 **用本机 Python 启动**　[下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.2.zip)并完整解压。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`。首次启动会联网安装依赖。
 
@@ -97,6 +97,6 @@ qiaoma
 [![跨平台测试](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/tests.yml)
 [![发行包验收](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/packages.yml/badge.svg?branch=main)](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/packages.yml)
 
-[开发与出题](docs/guide.md#参与开发) · [Windows 打包](docs/distribution.md) · [PyPI 发布准备](docs/pypi-release.md) · [反馈问题](https://github.com/MrJiaTu/qiaoma_python/issues) · [MIT 许可证](LICENSE)
+[开发与出题](docs/guide.md#参与开发) · [Windows 打包](docs/distribution.md) · [PyPI 可信发布](docs/pypi-release.md) · [反馈问题](https://github.com/MrJiaTu/qiaoma_python/issues) · [MIT 许可证](LICENSE)
 
 界面使用 [Textual](https://textual.textualize.io/)，练习方式受 [rustlings](https://github.com/rust-lang/rustlings) 和 [pythonlings](https://github.com/abhiksark/pythonlings) 启发。
