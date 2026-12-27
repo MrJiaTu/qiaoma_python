@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/maintenance-20261226"]
   pull_request:
     branches: [main]
 
@@ -87,3 +87,12 @@ jobs:
       - name: Check environment reuse
         if: matrix.python-version == '3.13'
         run: python start.py doctor
+
+      - name: Save test results for each platform
+        if: always() && steps.tests.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: pytest-results.xml
+          if-no-files-found: warn
+          retention-days: 7
