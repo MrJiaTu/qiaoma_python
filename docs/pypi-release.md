@@ -36,16 +36,16 @@ python tools/check_dist.py dist/python-preview
 | Workflow name | `publish-pypi.yml` |
 | Environment name | `pypi` |
 
-## 从 v1.0.2 发布附件上传
+## 从 v1.1.0 发布附件上传
 
-本流程仅适用于 [v1.0.2](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.2)。它复用通过[跨平台测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/50580258589)和[打包验收](https://github.com/MrJiaTu/qiaoma_python/actions/runs/50580258541)的两份文件。发布机不执行包内代码。
+本流程仅适用于 [v1.1.0](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0)。对应提交为 [d6e058e](https://github.com/MrJiaTu/qiaoma_python/commit/d6e058e15f25a0fde59da2c2b23d064398fc5c8a)。流程复用通过[跨平台测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52102702874)和[打包验收](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52102702841)的两份文件。发布机不执行包内代码。
 
-1. 打开 [Actions 中的发布工作流](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/publish-pypi.yml)，选择 Run workflow 和 `main`。保留默认值 `verify` 会下载 wheel 和源码分发包，核对固定的 SHA-256，跳过上传。例如[这次运行](https://github.com/MrJiaTu/qiaoma_python/actions/runs/50582957812)整体显示成功，实际只有 `verify` 通过，`publish` 已跳过。核对是否发布时应查看具体任务和 PyPI 上的发行文件。
-2. 确认项目归属、版本号、可信发布者和校验结果后，再次手动运行，输入 `qiaoma==1.0.2` 进行**正式公开发布**。发布任务通过环境审核后，在独立运行器上重新下载并核对相同文件，再通过 PyPA 官方操作获取短期凭据并上传。只有该任务需要 `id-token: write`。
+1. 打开 [Actions 中的发布工作流](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/publish-pypi.yml)，选择 Run workflow 和 `main`。保留默认值 `verify` 会下载 wheel 和源码分发包，核对固定的 SHA-256，跳过上传。成功的校验任务只说明附件符合预期。核对是否发布时应查看具体任务和 PyPI 上的发行文件。
+2. 确认项目归属、版本号、可信发布者和校验结果后，再次手动运行，输入 `qiaoma==1.1.0` 进行**正式公开发布**。发布任务通过环境审核后，在独立运行器上重新下载并核对相同文件，再通过 PyPA 官方操作获取短期凭据并上传。只有该任务需要 `id-token: write`。
 3. 在 PyPI 查看这两份文件及各自的 SHA-256，和工作流里的值比对。在新的虚拟环境中运行以下命令，验证通过后再更新用户安装说明。
 
 ```bash
-python -m pip install --index-url https://pypi.org/simple --no-cache-dir qiaoma==1.0.2
+python -m pip install --index-url https://pypi.org/simple --no-cache-dir qiaoma==1.1.0
 qiaoma --version
 qiaoma doctor
 ```
