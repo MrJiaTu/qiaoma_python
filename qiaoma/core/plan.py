@@ -37,6 +37,18 @@ def set_goals(
             latest.daily_goals.update(changes)
 
 
+def adjust_goal(state: State, key: str, step: int | None) -> None:
+    """按键表示相对改动，须拿到锁后再读取基数。None 表示关闭这一项。"""
+    if key not in GOALS or (
+        step is not None and (type(step) is not int or abs(step) != 1)
+    ):
+        raise ValueError("请选择一个目标，逐题调整或关闭。")
+    with state.edit() as latest:
+        value = 0 if step is None else latest.daily_goals[key] + step
+        if 0 <= value <= MAX_GOAL:
+            latest.daily_goals[key] = value
+
+
 @dataclass(frozen=True)
 class _Goal:
     key: str

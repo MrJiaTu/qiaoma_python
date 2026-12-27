@@ -4,16 +4,16 @@
 
 没有 AI 补全或代写。安装完成后，编辑器、手册、提示、参考解答和判题都能离线使用。答案和进度保存在本机。
 
-[使用手册](https://github.com/MrJiaTu/qiaoma_python/blob/main/docs/guide.md) · [Windows 免安装版](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.2) · [操作图集（含示例解法）](https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.2/docs/v1.0.0.md)
+[使用手册](https://github.com/MrJiaTu/qiaoma_python/blob/main/docs/guide.md) · [Windows 免安装版](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) · [操作图集（含示例解法）](https://github.com/MrJiaTu/qiaoma_python/blob/v1.1.0/docs/v1.0.0.md)
 
-![敲码热身题 · 试写一行彩笔算式](https://raw.githubusercontent.com/MrJiaTu/qiaoma_python/v1.0.2/docs/images/v1.0.0/trial.png)
+![敲码热身题 · 试写一行彩笔算式](https://raw.githubusercontent.com/MrJiaTu/qiaoma_python/v1.1.0/docs/images/v1.0.0/trial.png)
 
 ## 开始练习
 
-需要 Python 3.10 或更高版本。建议先激活虚拟环境。在包含 `pyproject.toml` 的源码目录运行下面的命令。也可以将第一条命令末尾的 `.` 换成从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases) 下载的 `.whl` 文件路径。首次安装需要联网获取依赖。
+需要 Python 3.10 或更高版本。建议先激活虚拟环境。首次安装需要联网获取依赖。也可以把命令中的 `qiaoma==1.1.0` 换成从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载的 `.whl` 文件路径。
 
 ```bash
-python -m pip install .
+python -m pip install qiaoma==1.1.0
 qiaoma doctor
 qiaoma
 ```

@@ -472,6 +472,7 @@ def _cmd_run(args: argparse.Namespace) -> None:
         with state.edit() as latest:
             if path.read_bytes() != original:
                 raise ValueError("检查期间答案已更改，本次未计入学习记录。请重新检查。")
+            result.verify_sources(exercise.check_path(workspace), original)
             latest.record_result(
                 exercise.id, result.status, difficulty=exercise.difficulty
             )
@@ -792,6 +793,9 @@ def main(argv: list[str] | None = None) -> None:
             _cmd_start(args)
         else:
             args.func(args)
+    except KeyboardInterrupt:
+        get_console().print("敲码 · 已中断当前操作。")
+        raise SystemExit(130) from None
     except EOFError as error:
         get_console().print("未收到确认，已取消，文件不变。")
         raise SystemExit(1) from error

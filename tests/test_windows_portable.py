@@ -9,7 +9,8 @@ import pytest
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 BUILD = runpy.run_path(str(TOOLS / "build_windows.py"))
-CHECK = runpy.run_path(str(TOOLS / "test_windows.py"))["check_bundle"]
+ACCEPTANCE = runpy.run_path(str(TOOLS / "test_windows.py"))
+CHECK = ACCEPTANCE["check_bundle"]
 
 
 def _wheel(root, version, *, name="qiaoma", tag=None, info=True):
@@ -109,6 +110,9 @@ def test_package_must_match_actual_wheel_contents(tmp_path, kind):
         "Qiaoma/.qiaoma.lock",
         "Qiaoma/.qiaoma-state.previous.json",
         "Qiaoma/drafts/answer.py",
+        "Qiaoma/runtime/Lib/CON.txt",
+        "Qiaoma/runtime/Lib/name./lesson.py",
+        "Qiaoma/runtime/Lib/temp /extra.py",
     ],
 )
 def test_reject_unwanted_files_before_extraction(tmp_path, extra):
@@ -161,3 +165,81 @@ def test_runtime_is_independent(tmp_path):
         "Lib\\site-packages",
         "import site",
     ]
+
+
+def test_linked_runtime_content_is_rejected_before_copy(tmp_path, directory_link):
+    source, runtime = tmp_path / "source", tmp_path / "runtime"
+    (source / "Lib").mkdir(parents=True)
+    (source / "DLLs").mkdir()
+    for name in (
+        "python.exe",
+        "python3.dll",
+        "python313.dll",
+        "vcruntime140.dll",
+        "LICENSE.txt",
+    ):
+        (source / name).write_bytes(b"sample")
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "personal.txt").write_bytes(b"unrelated")
+    directory_link(source / "Lib/external", other)
+    with pytest.raises(ValueError, match="链接"):
+        BUILD["copy_runtime"](source, runtime, "python313.dll")
+    assert not (runtime / "Lib/external/personal.txt").exists()
+
+
+def test_unsigned_preview_must_be_labeled_and_cannot_pass_signed_verification():
+    report = ACCEPTANCE["signature_report"]
+    record = {"status": "NotSigned", "thumbprint": None, "timestamp": False}
+    assert "未签名" in report(record)
+    with pytest.raises(ValueError, match="未签名"):
+        report(record, "A" * 40)
+
+
+def test_signature_query_uses_system_modules_and_a_literal_path(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    target = tmp_path / "预览 [1] & 2.exe"
+    target.write_bytes(b"placeholder")
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    monkeypatch.setenv("PSModulePath", "host-modules")
+
+    def query(command, **options):
+        modules = Path(command[0]).parent / "Modules"
+        assert options["env"]["PSModulePath"] == str(modules)
+        assert options["env"]["QIAOMA_VERIFY_LAUNCHER"] == str(target.resolve())
+        assert target.name not in command[-1]
+        assert "Get-AuthenticodeSignature -LiteralPath" in command[-1]
+        return subprocess.CompletedProcess(command, 0, stdout=b'{"status":"NotSigned"}')
+
+    monkeypatch.setattr(subprocess, "run", query)
+    assert ACCEPTANCE["read_signature"](target)["status"] == "NotSigned"
+    assert os.environ["PSModulePath"] == "host-modules"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"status": "HashMismatch"},
+        {"status": "UnknownError"},
+        {"status": "NotTrusted"},
+        {"thumbprint": "B" * 40},
+        {"timestamp": False},
+    ],
+)
+def test_signed_verification_checks_status_certificate_and_timestamp(change):
+    report = ACCEPTANCE["signature_report"]
+    record = {"status": "Valid", "thumbprint": "A" * 40, "timestamp": True}
+    assert "一致" in report(record, "a" * 40)
+    with pytest.raises(ValueError):
+        report(record | change, "A" * 40)
+
+
+@pytest.mark.parametrize("suffix", [".zip", ".svg"])
+def test_existing_artifacts_are_not_overwritten_by_the_screenshot(tmp_path, suffix):
+    target = tmp_path / ("saved" + suffix)
+    target.write_bytes(b"preserve")
+    with pytest.raises(ValueError, match="SVG"):
+        ACCEPTANCE["verify"](tmp_path / "missing.zip", target)
+    assert target.read_bytes() == b"preserve"

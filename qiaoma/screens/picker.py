@@ -69,6 +69,7 @@ class TopicPickerScreen(ModalScreen[str | None]):
     def __init__(self, app_ref: QiaomaApp) -> None:
         super().__init__()
         self._app_ref = app_ref
+        self._choosing = False
         self._track_progress: dict[str, tuple[int, int]] = {}
 
     def compose(self) -> ComposeResult:
@@ -164,17 +165,25 @@ class TopicPickerScreen(ModalScreen[str | None]):
             listing.scroll_to_center(listing.highlighted_child, animate=False)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
-        if not isinstance(event.item, TopicItem):
+        if (
+            self._choosing
+            or not self._app_ref.accepts_choice(self)
+            or not isinstance(event.item, TopicItem)
+        ):
             return
+        # 两次 Enter 可能在同一帧到达。等子列表返回后，地图才接受下一次选择。
+        self._choosing = True
         self.app.push_screen(
             ExerciseListModal(self._app_ref, topic_id=event.item.topic_id),
             self._on_exercise_chosen,
         )
 
     def _on_exercise_chosen(self, exercise_id: str | None) -> None:
-        if exercise_id is not None:
+        self._choosing = False
+        if exercise_id is not None and self._app_ref.accepts_choice(self):
             self.dismiss(exercise_id)
         # None = 子列表按了 Esc，留在课题列表让用户换一门
 
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        if not self._choosing and self._app_ref.accepts_choice(self):
+            self.dismiss(None)

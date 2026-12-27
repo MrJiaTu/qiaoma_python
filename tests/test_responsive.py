@@ -158,3 +158,35 @@ async def test_plan_shortcuts_are_visible_without_scrolling(workspace):
             assert app.screen.query_one(VerticalScroll).max_scroll_y == 0
         await pilot.press("f8")
         assert isinstance(app.screen, ExerciseScreen)
+
+
+@pytest.mark.parametrize("review", [False, True])
+async def test_first_instructions_fit_after_live_resize(tmp_path, review):
+    root = init_workspace(tmp_path / "中文 课程")
+    if review:
+        with State.load(root).edit() as state:
+            state.mark_done("variables01")
+    app = QiaomaApp(root, review_source="due" if review else None)
+    async with app.run_test(size=(80, 24)) as pilot:
+        screen = app.screen
+        for width, height in [
+            (32, 16),
+            (40, 16),
+            (50, 18),
+            (66, 20),
+            (120, 30),
+            (80, 24),
+        ]:
+            await pilot.resize_terminal(width, height)
+            await pilot.pause()
+            panel = screen.result_panel
+            message = str(panel.render())
+            assert "我还没做完" in message and "Ctrl+S" in message
+            assert all(
+                cell_len(line) <= panel.size.width for line in message.splitlines()
+            )
+            if review:
+                assert "F10" in message and "Ctrl+R" in message
+                assert cell_len(str(panel.border_subtitle)) <= width - 6
+            assert screen.editor.has_focus and not screen._dirty
+        assert State.load(root).attempts_on(date.today()) == 0

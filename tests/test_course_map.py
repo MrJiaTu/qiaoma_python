@@ -13,7 +13,83 @@ from qiaoma.screens.exlist import ExerciseListModal, format_exercise_line
 from qiaoma.screens.picker import TopicPickerScreen
 
 
-async def test_map_tracks_focus_and_drill_down(tmp_path: Path):
+async def test_late_picker_callback_after_exit_keeps_resume_position(workspace):
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        screen = app.screen
+        await pilot.press("f4")
+        picker = app.screen
+        assert isinstance(picker, TopicPickerScreen)
+        await pilot.press("ctrl+q")
+    saved = (workspace / "state.json").read_bytes()
+    # 两层对话框关闭时，上一轮的选题回调可能晚于退出事件。
+    screen._on_picked("strings01")
+    picker._on_exercise_chosen("strings01")
+    assert screen.exercise_id == "variables01"
+    assert (workspace / "state.json").read_bytes() == saved
+
+
+async def test_repeated_enter_does_not_stack_topic_lists(workspace, wait_for_editor):
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        editor = app.screen
+        await pilot.press("f4", "down")
+        picker = app.screen
+        listing = picker.query_one(ListView)
+        # 同一帧内的两个 Enter 都可能先由地图收到。
+        listing.action_select_cursor()
+        listing.action_select_cursor()
+        await pilot.pause()
+        assert isinstance(app.screen, ExerciseListModal)
+        assert sum(isinstance(s, ExerciseListModal) for s in app.screen_stack) == 1
+        await pilot.press("escape")
+        assert app.screen is picker
+        await pilot.press("enter", "enter")
+        await wait_for_editor(pilot)
+        assert app.screen is editor and editor.exercise_id == "strings01"
+        await pilot.press("f4", "up", "enter", "enter")
+        await wait_for_editor(pilot)
+        assert app.screen is editor and editor.exercise_id == "variables01"
+
+
+async def test_double_selection_does_not_close_editor(workspace, wait_for_editor):
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        editor = app.screen
+        await pilot.press("f4", "down", "enter")
+        listing = app.screen.query_one(ListView)
+        listing.action_select_cursor()
+        listing.action_select_cursor()
+        await wait_for_editor(pilot)
+        assert app.screen is editor and editor.exercise_id == "strings01"
+        assert State.load(workspace).current_id == "strings01"
+
+
+async def test_repeated_open_or_cancel_only_changes_one_screen(workspace):
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        editor = app.screen
+        editor.action_topic_picker()
+        editor.action_topic_picker()
+        await pilot.pause()
+        picker = app.screen
+        assert sum(isinstance(s, TopicPickerScreen) for s in app.screen_stack) == 1
+        picker.action_cancel()
+        picker.action_cancel()
+        await pilot.pause()
+        assert app.screen is editor
+        editor.action_exercise_list()
+        editor.action_exercise_list()
+        await pilot.pause()
+        listing = app.screen
+        assert sum(isinstance(s, ExerciseListModal) for s in app.screen_stack) == 1
+        listing.action_cancel()
+        listing.action_cancel()
+        await pilot.pause()
+        assert app.screen is editor
+
+
+async def test_map_tracks_focus_and_drill_down(tmp_path: Path, wait_for_editor):
     """真实课程中从中级跳到算法，退回仍选中同一课题。"""
     app = QiaomaApp(init_workspace(tmp_path / "learn"), start_with_picker=True)
     topics = app.manifest.topics
@@ -42,6 +118,7 @@ async def test_map_tracks_focus_and_drill_down(tmp_path: Path):
         await pilot.press("escape")
         assert app.screen is picker and listing.highlighted_child.topic_id == target.id
         await pilot.press("left", "enter", "enter")
+        await wait_for_editor(pilot)
         assert app.screen.exercise_id == app.manifest.exercises_for(middle.id)[0].id
 
 

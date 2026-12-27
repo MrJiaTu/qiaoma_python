@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 PREFIX = "qiaoma/curriculum/"
 TAGS = ("v0.2.0", "v0.6.0", "v0.7.0", "v0.8.0", "v0.9.0", "v1.0.0", "v1.0.1", "v1.0.2")
 DEV0_SHA256 = "8f7879c582a0e10671b02b88296608d5f5a6284ec7c706d5907972a0249d2a67"
+DEV1_COMMIT = "f1a9e630f8d334b4d3ce1028f4e94d93b7bce9a6"
 
 
 def history(tag: str) -> dict[str, bytes]:
@@ -68,11 +69,12 @@ def fingerprints(
     current: dict[str, bytes],
     old: dict[str, bytes],
     stable: dict[str, bytes] | None = None,
+    version: str = "1.1.0.dev0",
 ) -> str:
     header = (
         '"""0.8.0 至 1.0.2 的清单和本次涉及的 1.0.2 原件指纹（统一为 LF）。"""'
         if stable is None
-        else '"""1.1.0.dev0 预览版清单和不同于 1.0.2 的原件指纹（统一为 LF）。"""'
+        else f'"""{version} 预览版清单和不同于 1.0.2 的原件指纹（统一为 LF）。"""'
     )
     lines = [
         header,
@@ -152,7 +154,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     current = latest()
     stable = history("v1.0.2")
-    outputs = {"originals_v1.py": fingerprints(current, stable)}
+    dev1 = history(DEV1_COMMIT)
+    outputs = {
+        "originals_v1.py": fingerprints(current, stable),
+        "originals_dev1.py": fingerprints(current, dev1, stable, "1.1.0.dev1"),
+    }
     if args.dev0_wheel:
         previous = preview(args.dev0_wheel, current)
         outputs["originals_dev0.py"] = fingerprints(current, previous, stable)
@@ -167,4 +173,5 @@ if __name__ == "__main__":
         results = [verify(tag, current, history(tag)) for tag in TAGS]
         if args.dev0_wheel:
             results.append(verify("1.1.0.dev0", current, previous))
+        results.append(verify("1.1.0.dev1", current, dev1))
         raise SystemExit(0 if all(results) else 1)

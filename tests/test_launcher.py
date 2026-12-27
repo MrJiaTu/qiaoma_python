@@ -101,6 +101,17 @@ def test_incomplete_archive_fails_before_writing(launcher, capsys):
     assert not (launcher.ROOT / ".qiaoma-run").exists()
 
 
+def test_launcher_rejects_linked_environment_directory(
+    launcher, tmp_path, directory_link, monkeypatch, capsys
+):
+    outside = tmp_path / "其他项目"
+    outside.mkdir()
+    directory_link(launcher.ROOT / ".qiaoma-run", outside)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail("不应启动安装"))
+    assert launcher.main([]) == 1
+    assert "其他位置" in capsys.readouterr().err and not list(outside.iterdir())
+
+
 def test_platform_wrapper_preserves_caller_and_forwards_arguments(tmp_path):
     archive = tmp_path / "敲码 源码"
     workspace = tmp_path / "我的 练习"

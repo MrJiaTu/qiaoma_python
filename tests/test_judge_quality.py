@@ -25,7 +25,21 @@ def test_marker_is_an_actual_comment_line(source, blocked):
     assert has_not_done_marker(source) is blocked
 
 
-@pytest.mark.parametrize("check", ["", "  # 这里没有检查", "pass", '"""说明"""'])
+@pytest.mark.parametrize(
+    "check",
+    [
+        "",
+        "  # 这里没有检查",
+        "pass",
+        '"""说明"""',
+        "import math",
+        "expected = 65",
+        "change == 65",
+        "print('ok')",
+        "assert (change == 65, '检查结果')",
+        "def verify():\n    assert change == 65",
+    ],
+)
 def test_empty_checker_cannot_pass_or_run_student_code(workspace, check):
     ex = load_manifest(workspace).exercise("variables01")
     ex.path(workspace).write_text("open('ran', 'w')", encoding="utf-8")
@@ -40,6 +54,20 @@ def test_nested_answers_distinguish_bool_and_allow_numeric_roundoff():
     assert not _matches((2**60 + 1,), (2**60,), 1e-9)
     assert _matches([{"x": 0.1 + 0.2}], [{"x": 0.3}], 1e-9)
     assert not _matches([1, 2], (1, 2), 1e-9)
+
+
+@pytest.mark.parametrize(
+    "wrong,correct",
+    [
+        ({True: "a"}, {1: "a"}),
+        ({(False, 7)}, {(0, 7)}),
+        ({1, 2}, {True, 2}),
+        (float(2**60), 2**60 + 1),
+    ],
+)
+def test_exact_integer_values_and_container_keys(wrong, correct):
+    assert not _matches(wrong, correct, 1e-9)
+    assert _matches(correct, correct, 1e-9)
 
 
 @pytest.mark.parametrize(

@@ -11,3 +11,9 @@ for _name, _values in [
         assert (_i == 0 or _values[_i] > _values[_i - 1]) and (
             _i + 1 == len(_values) or _values[_i] > _values[_i + 1]
         ), "峰顶必须高于相邻元素，区间缩小时不要跳过候选位置。"
+
+if hasattr(_check_cases, "measure_comparisons"):
+    with _check_cases.case("长斜坡"):
+        _index, _count = _check_cases.measure_comparisons(find_peak, range(4096))
+        assert _index == 4095, "一直上升时最右端是峰。"
+        assert _count <= 256, "根据中间位置两侧的高低缩小区间，避免扫描整段。"

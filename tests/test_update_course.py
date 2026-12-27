@@ -43,7 +43,33 @@ def old(tmp_path, monkeypatch):
 
 
 def snapshot(root):
-    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    files = {
+        p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()
+    }
+    assert files.pop(Path(".qiaoma.lock"), b"") == b""
+    return files
+
+
+@pytest.mark.parametrize("action", ["update_course", "update_checks"])
+def test_upgrade_waits_for_other_workspace_writers(old, action):
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    from threading import Event
+
+    from qiaoma.core.locking import workspace_lock
+
+    entered = Event()
+
+    def upgrade_in_another_window():
+        entered.set()
+        return getattr(upgrade, action)(old)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with workspace_lock(old):
+            future = pool.submit(upgrade_in_another_window)
+            assert entered.wait(10)
+            with pytest.raises(TimeoutError):
+                future.result(timeout=0.4)
+        future.result(timeout=15)
 
 
 def test_update_adds_new_topics_but_keeps_edits(old, capsys):

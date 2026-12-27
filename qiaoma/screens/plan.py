@@ -13,7 +13,7 @@ from textual.geometry import Size
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
-from ..core.plan import GOALS, MAX_GOAL, format_plan, next_item, set_goals
+from ..core.plan import GOALS, adjust_goal, format_plan, next_item
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
@@ -128,14 +128,11 @@ class PlanModal(ModalScreen[str | None]):
         self._update_plan()
 
     def action_adjust(self, step: int | None) -> None:
-        state = self._app_ref.refresh_state()
         key = tuple(GOALS)[self.selected]
-        value = state.daily_goals[key] + step if step is not None else 0
-        if 0 <= value <= MAX_GOAL:
-            try:
-                set_goals(state, **{key: value})
-            except (OSError, ValueError) as error:
-                self.notify(f"目标未保存 · {error}", severity="error")
+        try:
+            adjust_goal(self._app_ref.state, key, step)
+        except (OSError, ValueError) as error:
+            self.notify(f"目标未保存 · {error}", severity="error")
         self._update_plan()
 
     def action_disable(self) -> None:

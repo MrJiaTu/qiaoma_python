@@ -43,26 +43,50 @@ def wheel_version(wheel: Path) -> str:
     return version
 
 
+def _check_runtime_path(path: Path) -> None:
+    if path.is_symlink() or path.resolve() != path:
+        raise ValueError(f"解释器中存在链接，已停止打包 {path.name}")
+
+
+def _runtime_filter(*patterns: str):
+    """先排除无需分发的目录，再检查实际复制的文件，避免跟随目录联接。"""
+    exclude = shutil.ignore_patterns(*patterns)
+
+    def ignore(folder, names):
+        skipped = exclude(folder, names)
+        for name in names:
+            if name not in skipped:
+                _check_runtime_path(Path(folder) / name)
+        return skipped
+
+    return ignore
+
+
 def copy_runtime(source: Path, runtime: Path, dll: str) -> None:
     """只带运行所需的解释器和标准库，不复制开发环境及其第三方包。"""
+    source = source.resolve(strict=True)
     runtime.mkdir()
+    for folder in ("DLLs", "Lib"):
+        _check_runtime_path(source / folder)
     for filename in ("python.exe", "python3.dll", dll, "LICENSE.txt"):
+        _check_runtime_path(source / filename)
         shutil.copyfile(source / filename, runtime / filename)
     for library in source.glob("vcruntime*.dll"):
+        _check_runtime_path(library)
         shutil.copyfile(library, runtime / library.name)
     if not (runtime / "vcruntime140.dll").is_file():
         raise FileNotFoundError("Python 安装目录缺少 vcruntime140.dll，无法独立运行")
     shutil.copytree(
         source / "DLLs",
         runtime / "DLLs",
-        ignore=shutil.ignore_patterns(
+        ignore=_runtime_filter(
             "*.pdb", "*.lib", "_test*", "_tkinter.pyd", "tcl*.dll", "tk*.dll"
         ),
     )
     shutil.copytree(
         source / "Lib",
         runtime / "Lib",
-        ignore=shutil.ignore_patterns(
+        ignore=_runtime_filter(
             "__pycache__",
             "*.pyc",
             "*.pyo",

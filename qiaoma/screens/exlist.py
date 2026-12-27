@@ -250,7 +250,9 @@ class ExerciseListModal(ModalScreen[str | None]):
         self.query_one(ListView).focus()
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
-        if not isinstance(event.item, ExerciseItem):
+        if not self._app_ref.accepts_choice(self) or not isinstance(
+            event.item, ExerciseItem
+        ):
             return
         app = self._app_ref
         exercise = app.manifest.exercise(event.item.exercise_id)
@@ -262,4 +264,5 @@ class ExerciseListModal(ModalScreen[str | None]):
         self.dismiss(event.item.exercise_id)
 
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        if self._app_ref.accepts_choice(self):
+            self.dismiss(None)

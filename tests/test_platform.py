@@ -117,3 +117,23 @@ def test_custom_exercise_can_still_read_workspace_fixture(workspace):
     ex.path(workspace).write_text('n = int(open("data.txt").read())', encoding="utf-8")
     ex.check_path(workspace).write_text("assert n == 42", encoding="utf-8")
     assert run_check(workspace, ex).passed
+
+
+@pytest.mark.parametrize(
+    "exercise_id, filename", [("files01", "ledger.txt"), ("generators08", "log.txt")]
+)
+def test_renaming_a_builtin_task_keeps_its_sample_files_isolated(
+    tmp_path, exercise_id, filename
+):
+    from dataclasses import replace
+
+    exercise = replace(
+        _copy_official_answer(tmp_path, exercise_id), title="我的文件练习"
+    )
+    checker = exercise.check_path(tmp_path)
+    checker.write_bytes(windows_text(checker.read_text(encoding="utf-8")))
+    personal = tmp_path / filename
+    personal.write_bytes(b"personal notes")
+    result = run_check(tmp_path, exercise)
+    assert personal.read_bytes() == b"personal notes"
+    assert result.passed, result.message

@@ -1,4 +1,5 @@
 """高亮仅影响渲染，不改写学员代码。"""
+
 from __future__ import annotations
 
 from rich.console import Console
@@ -18,6 +19,21 @@ def color_at(widget: PythonEditor, row: int, part: str) -> str:
     style = line.get_style_at_offset(Console(), line.plain.index(part))
     assert style.color is not None
     return style.color.name
+
+
+def test_all_curriculum_instruction_labels_have_a_color():
+    import re
+
+    from qiaoma.core.workspace import packaged_curriculum
+
+    labels = {
+        label
+        for file in (packaged_curriculum() / "exercises").rglob("*.py")
+        for label in re.findall(
+            r"^#\s*【([^】\n]+)】", file.read_text(encoding="utf-8"), re.M
+        )
+    }
+    assert labels and labels <= editor._LABELS.keys()
 
 
 async def test_python_colors_and_lesson_labels():

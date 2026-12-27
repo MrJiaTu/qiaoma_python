@@ -21,10 +21,9 @@ async def capture(path: Path) -> None:
         await pilot.pause()
         if not isinstance(app.screen, WelcomeModal):
             raise TypeError("Welcome screen missing")
-        path.write_text(
-            app.export_screenshot(title="敲码 · qiaoma", simplify=True),
-            encoding="utf-8",
-        )
+        screenshot = app.export_screenshot(title="敲码 · qiaoma", simplify=True)
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write(screenshot)
         await pilot.press("enter", "*", "f12", "enter")
         if isinstance(app.screen, WelcomeModal):
             raise TypeError("Cannot finish the welcome exercise")

@@ -62,6 +62,8 @@ class Shortcuts(Static):
 class ResultPanel(Static):
     """判题结果面板。"""
 
+    _instructions: tuple[bool, bool] | None = None
+
     DEFAULT_CSS = """
     ResultPanel {
         height: auto;
@@ -88,10 +90,43 @@ class ResultPanel(Static):
     """
 
     def show_result(self, status: str, title: str, message: Text | str) -> None:
+        self._instructions = None
         self.set_classes(status)
         self.border_title = title
         self.border_subtitle = ""
         self.update(Text(message) if isinstance(message, str) else message)
+
+    def show_instructions(self, *, marked: bool, review: bool) -> None:
+        self.show_result("ready", "开始练习", "")
+        self._instructions = marked, review
+        self._layout_instructions(self.size.width or self.app.size.width - 5)
+
+    def on_resize(self) -> None:
+        self._layout_instructions(self.size.width)
+
+    def _layout_instructions(self, width: int) -> None:
+        if self._instructions is None:
+            return
+        marked, review = self._instructions
+        tip = "停笔 2 秒自动检查，也可按 Ctrl+S。"
+        if marked:
+            tip = "完成后删除「我还没做完」标记行。" + tip
+        if cell_len(tip) > width:
+            tip = (
+                "改好后删掉「我还没做完」行\n" if marked else ""
+            ) + "停笔 2 秒或 Ctrl+S 检查"
+        if review:
+            extra = "F10 查手册不计求助。F1 提示、Ctrl+R 解答计求助。"
+            if cell_len(extra) > width:
+                extra = "F1、Ctrl+R 计求助  F10 不计"
+            tip += "\n" + extra
+            subtitle = "独立副本 · 离开即丢弃草稿，原答案不变"
+            self.border_subtitle = (
+                subtitle
+                if cell_len(subtitle) <= width - 2
+                else "离开丢弃副本，原答案不变"
+            )
+        self.update(Text(tip))
 
 
 class HintPanel(Static):
@@ -156,6 +191,8 @@ class ExerciseScreen(Screen):
         self._hint_level = 0
         self._revision = 0
         self._dirty = False
+        self._saved_text = ""
+        self._pause_checks = False
         self._disk_version: bytes | None = None
         self._debounce_timer: Timer | None = None
         self._advance_timer: Timer | None = None
@@ -208,9 +245,11 @@ class ExerciseScreen(Screen):
 
     def _focus_prompt(self) -> None:
         """窄屏先显示任务说明。仅调整初始视口，不折叠源码或抢走正在编辑的光标。"""
-        editor = self.editor
+        # 窗口刚打开就退出时，上一帧的回调可能在编辑器卸载后才到达。
+        editor = next(iter(self.query(PythonEditor)), None)
         if (
-            self.size.width >= 72
+            editor is None
+            or self.size.width >= 72
             or self._dirty
             or editor.cursor_location != (0, 0)
             or editor.scroll_y
@@ -343,19 +382,15 @@ class ExerciseScreen(Screen):
         self._disk_version = version
         with self.editor.prevent(TextArea.Changed):
             self.editor.load_text(source)
+        self._saved_text = self.editor.text
         self.editor.border_title = Text(f"{self.exercise_id}.py")
         self.editor.focus()
         if self.size.width < 72:
             self.call_after_refresh(self._focus_prompt)
         self._update_title()
-        tip = "停笔 2 秒自动检查，也可按 Ctrl+S。"
-        if has_not_done_marker(source):
-            tip = "完成后删除「我还没做完」标记行。" + tip
-        if self._is_copy:
-            tip += "\nF10 查手册不计求助。F1 提示、Ctrl+R 解答计求助。"
-        self.result_panel.show_result("ready", "开始练习", tip)
-        if self._is_copy:
-            self.result_panel.border_subtitle = "独立副本 · 离开即丢弃草稿，原答案不变"
+        self.result_panel.show_instructions(
+            marked=has_not_done_marker(source), review=self._is_copy
+        )
         self._hint_level = 0
         self.hint_panel.display = False
         self.hint_panel.update("")
@@ -449,18 +484,27 @@ class ExerciseScreen(Screen):
 
     # ---- 判题 ----
 
+    def _has_edits(self) -> bool:
+        # 粘贴和切题、退出可以在同一轮事件中发生，Changed 通知可能还在排队。
+        return self._dirty or self.editor.text != self._saved_text
+
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
+        if not self._has_edits():
+            return  # 这次编辑已保存，或已切换到另一题，不能再触发自动检查。
         self._cancel_pending()
         if not self._dirty:
             self.result_panel.show_result(
                 "ready", "编辑中", "停笔 2 秒自动检查  ·  Ctrl+S 立即检查"
             )
         self._dirty = True
-        self._debounce_timer = self.set_timer(
-            CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
-        )
+        if not self._pause_checks:
+            self._debounce_timer = self.set_timer(
+                CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
+            )
 
     def action_save_and_check(self) -> None:
+        if self._pause_checks:
+            return
         self._cancel_pending()
         if not self.save_edits(check=True):
             return
@@ -471,8 +515,10 @@ class ExerciseScreen(Screen):
     def save_edits(self, *, check: bool = False) -> bool:
         """只有保存成功才能离开或判题。无本地改动时先同步外部编辑器的答案。"""
         if self._is_copy:
+            self._saved_text = self.editor.text
             self._dirty = False
             return True
+        self._dirty = self._has_edits()
         if not (self._dirty or check):
             return True
         app = self._app_ref
@@ -486,6 +532,7 @@ class ExerciseScreen(Screen):
             data = self._edited_bytes()
             replace_answer(app.workspace, exercise, data, expected=self._disk_version)
             self._disk_version = data
+            self._saved_text = self.editor.text
             self._dirty = False
             return True
         except AnswerChanged:
@@ -541,10 +588,11 @@ class ExerciseScreen(Screen):
 
     def _apply_result(self, revision: int, result: CheckResult) -> None:
         # 同一题重新编辑或切走再回来时，旧的判题结果也已失效。
-        if revision != self._revision:
+        if revision != self._revision or self._has_edits():
             return
         app = self._app_ref
-        path = app.manifest.exercise(self.exercise_id).path(app.workspace)
+        exercise = app.manifest.exercise(self.exercise_id)
+        path = exercise.path(app.workspace)
         if not self._is_copy:
             # 外部编辑器可能在判题子进程运行期间再次保存，过期结果不能算到新答案上。
             try:
@@ -563,6 +611,9 @@ class ExerciseScreen(Screen):
                     # 获取进度锁时可能等过另一窗口的保存，再核对一次磁盘原件。
                     if not self._is_copy and path.read_bytes() != self._disk_version:
                         raise AnswerChanged
+                    result.verify_sources(
+                        exercise.check_path(app.workspace), self._disk_version
+                    )
                     today = date.today()
                     before = state.stats(app.manifest, today=today).achievements
                     was_done = state.is_done(self.exercise_id)
@@ -576,7 +627,7 @@ class ExerciseScreen(Screen):
                         result.status,
                         today=today,
                         review=self._is_copy,
-                        difficulty=app.manifest.exercise(self.exercise_id).difficulty,
+                        difficulty=exercise.difficulty,
                     )
             except AnswerChanged:
                 self._recover_conflict()
@@ -773,9 +824,12 @@ class ExerciseScreen(Screen):
             return
         from .reset import ResetModal
 
+        self._pause_checks = True
         self.app.push_screen(ResetModal(self.exercise_id), self._confirm_reset)
 
     def _confirm_reset(self, confirmed: bool) -> None:
+        self._pause_checks = False
+        self._dirty = self._has_edits()
         if not confirmed:
             if self._dirty:
                 self._debounce_timer = self.set_timer(
@@ -817,6 +871,7 @@ class ExerciseScreen(Screen):
             self.notify("正在检查代码，请在结果显示后再打开备份。")
             return
         # 打开备份和校验 ZIP 不应触发当前草稿的自动判题。
+        self._pause_checks = True
         if self._debounce_timer is not None:
             self._debounce_timer.stop()
             self._debounce_timer = None
@@ -828,7 +883,7 @@ class ExerciseScreen(Screen):
         )
 
     def _save_for_backup(self) -> bool:
-        changed = self._dirty
+        changed = self._has_edits()
         if not self.save_edits():
             return False
         if changed:
@@ -838,7 +893,8 @@ class ExerciseScreen(Screen):
         return True
 
     def _after_backup(self, _: None) -> None:
-        if self._dirty:
+        self._pause_checks = False
+        if self._has_edits():
             self._debounce_timer = self.set_timer(
                 CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
             )
@@ -941,17 +997,22 @@ class ExerciseScreen(Screen):
             self.action_topic_picker()
 
     def _on_picked(self, exercise_id: str | None) -> None:
-        if exercise_id:
+        # 选题需要依次退出题目列表和地图。关闭应用后到达的回调不能再改动续学位置。
+        if exercise_id and self._app_ref.accepts_choice(self):
             self.load_exercise(exercise_id)
 
     def action_exercise_list(self) -> None:
         from .exlist import ExerciseListModal
 
+        if not self._app_ref.accepts_choice(self):
+            return
         self._app_ref.refresh_state()
         self.app.push_screen(ExerciseListModal(self._app_ref), self._on_picked)
 
     def action_topic_picker(self) -> None:
         from .picker import TopicPickerScreen
 
+        if not self._app_ref.accepts_choice(self):
+            return
         self._app_ref.refresh_state()
         self.app.push_screen(TopicPickerScreen(self._app_ref), self._on_picked)

@@ -2,13 +2,13 @@
 
 [返回首页](../README.md) · [安装](#第一次使用) · [备份和恢复](#备份和恢复) · [升级](#从旧版升级) · [快捷键](#做题界面快捷键) · [命令](#命令一览) · [课表](#课程地图) · [开发](#参与开发)
 
-本手册对应 **1.1.0.dev1 开发预览版**。下载按钮和安装示例仍指向 [v1.0.2 稳定版](https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.2/docs/guide.md)，旧版中没有 `route`、`backup`、`restore`、`recover`、Ctrl+B 备份窗口和 F11 按键说明。操作截图取自早期版本，具体题面和菜单以运行版本为准。运行 `qiaoma --version` 可查看版本。
+本手册对应 **1.1.0**。运行 `qiaoma --version` 可查看版本。还在使用旧版的同学可以查阅 [v1.0.2 手册](https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.2/docs/guide.md)。操作截图取自早期版本，具体题面和菜单以运行版本为准。
 
 ## 第一次使用
 
 ### Windows 免安装版
 
-下载 [Windows 10 / 11 x64 免安装包](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-windows-x64.zip)，右键选择「全部解压」。打开解压后的 `Qiaoma` 文件夹，双击 **`Qiaoma.exe`**。请保留旁边的 `runtime` 文件夹，里面有专用的 Python、依赖和课程。首次启动也可以离线使用。
+下载 [Windows 10 / 11 x64 免安装包](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-windows-x64.zip)，右键选择「全部解压」。打开解压后的 `Qiaoma` 文件夹，双击 **`Qiaoma.exe`**。请保留旁边的 `runtime` 文件夹，里面有专用的 Python、依赖和课程。首次启动也可以离线使用。
 
 - 新学员的默认学习目录是 `%USERPROFILE%\.qiaoma`。更换版本时请备份学习目录，将程序解压到新文件夹，保留原来的学习目录。
 - 想指定位置或排查问题，在 `Qiaoma.exe` 所在文件夹打开 PowerShell，使用以下命令。程序尚未签名，请先核对下载来源和 [SHA-256 校验值](distribution.md#验证下载)。
@@ -22,7 +22,7 @@
 
 ### 用本机 Python 启动
 
-先下载 [v1.0.2 源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.2.zip)。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`，首次启动需联网。**解压整个下载包**到可写目录，选择对应的启动方式。
+先下载 [v1.1.0 源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.0.zip)。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`，首次启动需联网。**解压整个下载包**到可写目录，选择对应的启动方式。
 
 | 系统 | 在解压目录中启动 |
 | --- | --- |
@@ -32,7 +32,7 @@
 
 启动器在解压目录的 `.qiaoma-run` 中准备独立环境，以后启动会复用它。请保留解压目录。学员代码和进度另存于学习工作区。敲码会优先打开当前目录或上级目录的工作区，找不到时自动使用或创建用户主目录中的 `.qiaoma`。要另选新目录，可运行 `python3 start.py start --path "我的练习"`，以后在同一位置运行 `python3 start.py -w "我的练习"`。
 
-**从当前仓库试用预览版**时，在项目根目录运行 `py -3 start.py start --path "~/敲码试用"`。下次在同一目录运行 `py -3 start.py -w "~/敲码试用"`。也可先按[开发说明](development.md)安装到项目虚拟环境。
+**用源码新建试用目录**时，在项目根目录运行 `py -3 start.py start --path "~/敲码试用"`。下次在同一目录运行 `py -3 start.py -w "~/敲码试用"`。也可先按[开发说明](development.md)安装到项目虚拟环境。
 
 ### 完成第一题
 
@@ -50,7 +50,7 @@
 
 1. **选择今日计划**。完成新手引导后，运行 `qiaoma`，按 Enter 开始。默认目标是 3 道到期复习、4 道新题、1 道挑战，做完一题后重新选题。用 ↑↓ 选择目标，←→ 调整数量，0 关闭该项。设置保存在工作区。
 2. **边写边查**。按 F10 打开当前课题的知识手册。32 门课题都有说明、独立示例、输出、易错点和练习。按 Esc 回到原代码。
-3. **检查不同输入**。预览版的 293 道题共设有 829 个具名场景。保留题面提供的输入和函数签名，检查器会验证不同输入、边界和状态变化并逐项反馈。先看未通过的场景，修正后再检查。
+3. **检查不同输入**。293 道题共设有 837 个具名场景。保留题面提供的输入和函数签名，检查器会验证不同输入、边界和状态变化并逐项反馈。先看未通过的场景，修正后再检查。
 4. **看通关状态**。F3 列表和编辑器会区分未学习、待订正、已完成、独立完成和已掌握。F1 提示和 Ctrl+R 参考解答会记录求助，查看知识手册不计入。
 5. **隔天重做**。按 F7 再按 D，选中到期题后按 Enter，从独立副本开始复习。到期复习不会覆盖原答案或改变课程续学位置。
 6. **回看学习报告**。按 F5 再按 Tab，查看独立完成率、求助次数、近 30 天热力图、薄弱课题和各课题掌握度。
@@ -83,16 +83,16 @@
 需要 Python 3.10 或更高版本。激活虚拟环境后运行以下命令，首次安装需联网获取依赖。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
 
 ```bash
-python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-py3-none-any.whl
+python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl
 qiaoma doctor
 qiaoma
 ```
 
-使用 uv 时也可以执行 `uv tool install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-py3-none-any.whl`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
+使用 uv 时也可以执行 `uv tool install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
 
 ## 备份和恢复
 
-先保存代码、退出其他敲码窗口。学习目录包含 `info.toml`、`exercises`、`checks`，有进度后还有 `state.json`。随时可以复制**整个学习目录**。以下功能适用于开发预览版。
+先保存代码、退出其他敲码窗口。学习目录包含 `info.toml`、`exercises`、`checks`，有进度后还有 `state.json`。随时可以复制**整个学习目录**。
 
 ### 从做题界面备份
 
@@ -115,8 +115,8 @@ qiaoma -w "$HOME\敲码还原" route
 qiaoma -w "$HOME\敲码还原" start
 ```
 
-1. 使用已存在的父目录。ZIP 文件要放在学习目录外，文件名不能与原有文件重复。备份收录 `info.toml`、`exercises/`、`checks/`、`drafts/` 下的 Python 文件，以及存在的当前进度和上一份进度。其他笔记、数据文件和损坏原件需要另外复制。备份未加密，请妥善保管。
-2. `restore` 用 `--preview` 只读校验备份，确认后再单独用 `--path` 指定一个**尚不存在**的目录。程序先核对文件列表、每个文件的 SHA-256、课程和存档格式，再生成新工作区。原目录保留。校验可发现文件损坏，无法判断来源是否可信。判题会运行备份里的代码。
+1. 使用已存在的父目录。ZIP 文件要放在学习目录外，文件名不能与原有文件重复。备份收录 `info.toml`、`exercises/`、`checks/`、`drafts/` 下的 Python 文件（扩展名不区分大小写），以及存在的当前进度和上一份进度。其他笔记、数据文件和损坏原件需要另外复制。备份未加密，请妥善保管。
+2. `restore` 用 `--preview` 只读校验备份，确认后再单独用 `--path` 指定一个**尚不存在**的目录。程序先核对文件列表、每个文件的 SHA-256、课程和存档格式，再生成新工作区。请选学习目录的同级新文件夹，避免把另一套课程放进 `exercises`、`checks` 或 `drafts`。原目录保留。校验可发现文件损坏，无法判断来源是否可信。判题会运行备份里的代码。
 3. 对照完成题数，打开几份自己的答案，确认无误后再使用恢复目录。若遇到链接、缺少题面、异常进度或容量限制，先手动复制整个目录并运行 `doctor`。ZIP 限制为单文件 16 MiB、合计 128 MiB 和 10,000 个文件，包含校验清单。
 
 ### 进度文件损坏或丢失
@@ -130,9 +130,11 @@ qiaoma -w "D:\我的练习" recover
 
 `recover` 只预览上一次记录的通过题数。确认需要恢复，且当前进度确实损坏或缺失后，再运行 `qiaoma -w "D:\我的练习" recover --yes`。损坏的原件会另存为 `state-damaged-*.json`，现有答案不变。当前记录可以正常读取时，程序会拒绝回退。若没有可用的上次记录，请从 ZIP 恢复到新目录。请勿直接删除 `state.json`。
 
+如果程序提示只剩进度备份，先运行 `recover` 预览。遇到同一日期重复记载或进度路径为链接时，程序会保留文件，请先复制整个学习目录再检查。两份记录可能包含同一批练习，请先核对内容再恢复。
+
 ## 从旧版升级
 
-升级前先关闭旧版敲码，备份整个学习目录，保留 `exercises` 里的答案和 `state.json` 中的进度。从 v1.0.0 或 v1.0.1 升级到 v1.0.2 无需更新课程。
+升级前先关闭旧版敲码，备份整个学习目录，保留 `exercises` 里的答案和 `state.json` 中的进度。
 
 - 使用免安装版或源码包时，将新版解压到新文件夹。使用默认目录可直接打开新版，使用自选目录请指定原来的位置，例如 `.\Qiaoma.exe -w "D:\我的练习"`。
 - 在新版中核对答案和进度。若学习目录在旧程序文件夹内，请保留该目录，或移到其他位置后用 `-w` 指定新路径。
@@ -140,14 +142,14 @@ qiaoma -w "D:\我的练习" recover
 如果用 pip 安装，请激活原虚拟环境，**进入原来的学习目录**，再更新程序并自检。
 
 ```bash
-python -m pip install --upgrade https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-py3-none-any.whl
+python -m pip install --upgrade https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl
 qiaoma --version
 qiaoma doctor
 ```
 
-**升级到当前预览版**时，建议先在备份恢复出的新目录试用。安装预览版后，运行 `qiaoma -w "$HOME\敲码还原" update-course`，再运行 `qiaoma -w "$HOME\敲码还原" doctor`。请把目录换成上一步实际恢复出的路径。仅升级程序不会自动改写已有课程文件。使用预览版时请跳过上面安装 v1.0.2 的命令。
+**更新已有课程**。仅升级程序不会改写已有课程文件。请先确认已经备份，然后运行 `qiaoma -w "原学习目录" update-course`，完成后用 `qiaoma -w "原学习目录" doctor` 自检。把「原学习目录」替换为实际路径。若判题期间另一窗口更改了检查文件，敲码会放弃这次结果，保留当前答案。等升级完成后按 Ctrl+S 重新检查。
 
-- 已验证从 v0.2.0、v0.6.0、v0.7.0、v0.8.0、v0.9.0、v1.0.0、v1.0.1 和 v1.0.2 的标准课程升级。上一次本地预览版 `1.1.0.dev0` 的原件也能识别。前 3 个版本会新增 13 道实战题。已通过记录保留，再次检查时采用新版规则。详见[题库审查](course-audit.md)。
+- 已验证从 v0.2.0、v0.6.0、v0.7.0、v0.8.0、v0.9.0、v1.0.0、v1.0.1 和 v1.0.2 的标准课程升级。开发预览 `1.1.0.dev0`、`1.1.0.dev1` 的原件也能识别。前 3 个版本会新增 13 道实战题。已通过记录保留，再次检查时采用新版规则。详见[题库审查](course-audit.md)。
 - `update-course` 仅更新与历史原件匹配的文件，保留已编辑的答案、自定义判题及 `state.json`。可以重复执行。自定义课程清单或新增文件冲突会在写入前提示。
 - 默认启动时，已有进度的学员会进入今日计划。想体验新手教学，运行 `qiaoma tour`。使用源码包升级旧课程时，在解压目录运行 `python3 start.py -w "原学习目录" update-course`。Windows 免安装版可用 `.\Qiaoma.exe -w "原学习目录" update-course`。
 - 仅打开可信的学习工作区。判题会执行本机代码。14 道使用固定相对路径的内置文件练习在临时目录中检查，避免覆盖学习目录的同名文件。直接运行练习脚本时不提供这项保护，子进程也不提供安全沙箱。
@@ -215,7 +217,9 @@ qiaoma next
 
 如果只在外部编辑器保存了新内容，回到敲码按 Ctrl+S 时会先刷新再检查。若两边都改了，敲码检测到冲突后会保留磁盘上的文件，将敲码里未保存的草稿另存到学习目录下的 `drafts` 文件夹。按提示找到草稿，对照两个文件，合并需要的修改后再检查。
 
-如果保存失败，先保留当前窗口，检查文件是否只读、磁盘空间是否足够。必要时先把代码复制到其他可写位置再重试。
+如果提示“学习目录仍被占用”，请先保留当前窗口。另一个窗口可能正在备份或升级课程。等待超过 30 秒后敲码会停止本次操作，请在另一边完成后按 Ctrl+S 重试。不要删除 `.qiaoma.lock`，关闭程序会自动释放锁。
+
+如果仍然保存失败，检查文件是否只读、磁盘空间是否足够。必要时先把代码复制到其他可写位置再重试。
 
 ## 做题界面快捷键
 

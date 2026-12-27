@@ -13,7 +13,8 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
+from hashlib import sha256
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
@@ -68,6 +69,7 @@ class CheckResult:
     message: str
     internal_error: bool = False
     cases: tuple[CaseResult, ...] = ()
+    _versions: tuple[str, str] | None = field(default=None, repr=False, compare=False)
 
     @property
     def case_summary(self) -> str:
@@ -84,6 +86,16 @@ class CheckResult:
     def counts_as_attempt(self) -> bool:
         return self.status in {"passed", "failed"} and not self.internal_error
 
+    def verify_sources(self, check: Path, answer: bytes | None) -> None:
+        """取得进度锁后复核本次使用的版本。复习副本与原答案无关。"""
+        if self._versions is None:
+            return
+        answer_id, check_id = self._versions
+        if answer is not None and sha256(answer).hexdigest() != answer_id:
+            raise ValueError("检查期间答案已更改，本次未计入学习记录。请重新检查。")
+        if sha256(check.read_bytes()).hexdigest() != check_id:
+            raise ValueError("检查文件已更改，本次未计入学习记录。请重新检查。")
+
 
 _TIPS = {
     IndentationError: "检查缩进。每层用 4 个空格，同一层的代码左侧要对齐。",
@@ -96,12 +108,13 @@ _TIPS = {
     KeyError: "字典里没有这个键。检查键名，或先用 in 判断它是否存在。",
     AttributeError: "检查对象的类型和属性名，确认该对象有这个属性或方法。",
     RecursionError: "检查递归的停止条件，每次调用都要更接近它。",
+    EOFError: "自动检查不能从键盘读取输入。请保留题目给出的变量或参数，去掉 input()。",
+    ImportError: "核对模块名和导入的名称。内置题目只需要 Python 标准库。",
     SystemExit: "程序提前退出了。去掉 exit()，让检查能继续执行。",
 }
 
 
-def _feedback(error: BaseException, exercise_path: str) -> str:
-    """定位最内层的学员代码，不展示检查文件的源码、行号或调用栈。"""
+def _learner_line(error: BaseException, exercise_path: str) -> int | None:
     line = None
     tb = error.__traceback__
     while tb is not None:
@@ -110,7 +123,12 @@ def _feedback(error: BaseException, exercise_path: str) -> str:
         tb = tb.tb_next
     if isinstance(error, SyntaxError) and error.filename == exercise_path:
         line = error.lineno
+    return line
 
+
+def _feedback(error: BaseException, exercise_path: str) -> str:
+    """定位最内层的学员代码，不展示检查文件的源码、行号或调用栈。"""
+    line = _learner_line(error, exercise_path)
     where = f"第 {line} 行 · " if line else ""
     detail = error.msg if isinstance(error, SyntaxError) else str(error)
     detail = " ".join(detail.split())
@@ -168,6 +186,17 @@ def _replay(
     return env
 
 
+def _comparison_key(key: Any) -> tuple:
+    """避免字典键和集合元素把 True 当成 1，保留普通数字键的相等语义。"""
+    if isinstance(key, bool):
+        return bool, key
+    if isinstance(key, tuple):
+        return tuple, tuple(map(_comparison_key, key))
+    if isinstance(key, frozenset):
+        return frozenset, frozenset(map(_comparison_key, key))
+    return None, key
+
+
 def _matches(value: Any, expected: Any, tolerance: float) -> bool:
     if isinstance(expected, (list, tuple)):
         return (
@@ -181,12 +210,16 @@ def _matches(value: Any, expected: Any, tolerance: float) -> bool:
     if isinstance(expected, dict):
         return (
             isinstance(value, dict)
-            and value.keys() == expected.keys()
+            and set(map(_comparison_key, value)) == set(map(_comparison_key, expected))
             and all(
                 _matches(value[key], target, tolerance)
                 for key, target in expected.items()
             )
         )
+    if isinstance(expected, (set, frozenset)):
+        return isinstance(value, (set, frozenset)) and set(
+            map(_comparison_key, value)
+        ) == set(map(_comparison_key, expected))
     if isinstance(expected, bool):
         return value is expected
     if isinstance(expected, (int, float)):
@@ -195,6 +228,11 @@ def _matches(value: Any, expected: Any, tolerance: float) -> bool:
             return False
         if isinstance(expected, int) and isinstance(value, int):
             return value == expected
+        # 浮点减法会先把大整数舍入，可能让相差 1 的两个结果变成相同值。
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if isinstance(expected, float) and expected.is_integer():
+            expected = int(expected)
         return abs(value - expected) <= tolerance
     return value == expected
 
@@ -215,6 +253,11 @@ class _CaseChecks:
         try:
             yield
         except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
+            if (
+                isinstance(error, ImportError)
+                and _learner_line(error, self.path) is None
+            ):
+                raise
             self.cases.append(CaseResult(name, False))
             if not self.failure:
                 self.failure = f"{name} · {_feedback(error, self.path)}"
@@ -224,6 +267,60 @@ class _CaseChecks:
     def tree(self) -> ast.Module:
         """创建独立的题面语法树，供检查替换没有预设变量的固定示例。"""
         return ast.parse(self.source, self.path)
+
+    def measure_comparisons(
+        self, function, values, *args, handwritten: bool = False
+    ) -> tuple[Any, int]:
+        """在代表性输入上统计整数比较。不依赖耗时、变量名或循环写法。"""
+        comparisons = manual = 0
+        sorting = 0
+
+        def observe(compare):
+            def measured(left, right):
+                nonlocal comparisons, manual
+                comparisons += 1
+                if not sorting:
+                    manual += 1
+                return compare(left, right)
+
+            return measured
+
+        class Number(int):
+            __hash__ = int.__hash__
+            __eq__ = observe(int.__eq__)
+            __ne__ = observe(int.__ne__)
+            __lt__ = observe(int.__lt__)
+            __le__ = observe(int.__le__)
+            __gt__ = observe(int.__gt__)
+            __ge__ = observe(int.__ge__)
+
+        numbers = list(map(Number, values))
+        if not handwritten:
+            result = function(numbers, *args)
+            return result, comparisons
+
+        # 只在手写排序题区分内置排序的比较。允许用排序挑选基准等局部操作。
+        def profile(frame, event, arg):
+            nonlocal sorting
+            if event not in ("c_call", "c_return", "c_exception"):
+                return
+            if arg is sorted or (
+                getattr(arg, "__name__", "") == "sort"
+                and isinstance(getattr(arg, "__self__", None), list)
+            ):
+                sorting += 1 if event == "c_call" else -1
+
+        previous = sys.getprofile()
+        sys.setprofile(profile)
+        try:
+            result = function(numbers, *args)
+        finally:
+            sys.setprofile(previous)
+        if comparisons and not manual:
+            raise AssertionError(
+                "请亲手实现题目中的排序步骤，避免把整组数据交给内置排序。"
+            )
+        return result, comparisons
 
     def replay(
         self, inputs: dict[str, Any] | None = None, *, tree: ast.Module | None = None
@@ -392,7 +489,29 @@ def _check_linear(function, args: tuple, advice: str):
         sys.settrace(previous)
 
 
-def _execute(exercise_path: str, check_path: str) -> CheckResult:
+def _has_check(tree: ast.AST) -> bool:
+    """忽略单纯的定义、赋值和比较，允许调用自定义检查函数。"""
+    if isinstance(
+        tree, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+    ):
+        return False
+    if isinstance(tree, ast.Assert):
+        # assert (条件, 提示) 断言了非空元组，条件为假也会通过。
+        return not (isinstance(tree.test, ast.Tuple) and tree.test.elts)
+    if (
+        isinstance(tree, ast.Call)
+        and isinstance(tree.func, ast.Name)
+        and tree.func.id == "print"
+    ):
+        return False
+    if isinstance(tree, (ast.Raise, ast.Call)):
+        return True
+    return any(_has_check(child) for child in ast.iter_child_nodes(tree))
+
+
+def _execute(
+    exercise_path: str, check_path: str, answer_id: str, check_id: str
+) -> CheckResult:
     """只在隔离的子进程里运行，学员代码和检查共享命名空间。"""
     # 为 dataclass 和推迟求值的类型注解提供与普通模块一致的命名空间。
     module = ModuleType("__qiaoma__")
@@ -400,9 +519,14 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
     namespace = vars(module)
     programs = {}
     # 先校验检查文件，防止空文件直接判通过或坏检查导致错误打卡。
-    for path in (check_path, exercise_path):
+    for path, expected in ((check_path, check_id), (exercise_path, answer_id)):
         try:
-            source = Path(path).read_text(encoding="utf-8-sig")
+            raw = Path(path).read_bytes()
+            if sha256(raw).hexdigest() != expected:
+                return CheckResult(
+                    "failed", "答案或检查文件已更改，请重新检查。", internal_error=True
+                )
+            source = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
         except UnicodeDecodeError:
             name = "题目" if path == exercise_path else "检查"
             return CheckResult(
@@ -415,13 +539,7 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
                 "failed", "判题出错：无法读取题目或检查文件。", internal_error=True
             )
         try:
-            if path == check_path and not any(
-                not (
-                    isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
-                )
-                and not isinstance(node, ast.Pass)
-                for node in ast.parse(source, path).body
-            ):
+            if path == check_path and not _has_check(ast.parse(source, path)):
                 return CheckResult(
                     "failed", "判题出错：检查文件没有有效检查。", internal_error=True
                 )
@@ -441,6 +559,16 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
             exec(programs[path], namespace)  # noqa: S102
         # 学员代码可以抛出自定义异常，统一转成判题反馈。
         except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
+            if (
+                path == check_path
+                and isinstance(error, ImportError)
+                and _learner_line(error, exercise_path) is None
+            ):
+                return CheckResult(
+                    "failed",
+                    "检查文件的依赖无法导入，请核对课程和运行环境。",
+                    internal_error=True,
+                )
             return CheckResult("failed", _feedback(error, exercise_path))
         if path == exercise_path:
             checks = _CaseChecks(exercise_path, answer, namespace)
@@ -469,44 +597,67 @@ def run_check(
         return CheckResult("failed", f"判题出错：{error}", internal_error=True)
 
 
+def _uses_sample_files(exercise: Exercise, checker: bytes) -> bool:
+    """内置文件练习的相对路径只能指向独立目录。允许本地课程修改题名。"""
+    if exercise.topic != "files" and exercise.id not in {
+        "exceptions05",
+        "generators08",
+        "context05",
+        "context07",
+    }:
+        return False
+    from .manifest import has_reference
+    from .workspace import packaged_curriculum
+
+    if has_reference(exercise):
+        return True
+    path = exercise.check_path(packaged_curriculum())
+    if not path.is_file():
+        return False
+    # 仅作识别，不用于更新文件。更换编辑器后的 BOM 和 CRLF 也要保护。
+    from codecs import BOM_UTF8
+
+    current = checker.removeprefix(BOM_UTF8).replace(b"\r\n", b"\n")
+    return current == path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def _run_check(
     workspace: Path,
     exercise: Exercise,
     timeout: float,
     draft: str | None,
 ) -> CheckResult:
-    from .manifest import has_reference
+    from .workspace import portable_name
+
+    if not all(map(portable_name, (exercise.topic, exercise.id))):
+        return CheckResult("failed", "练习编号无效。", internal_error=True)
 
     workspace = workspace.resolve()
-    source = (
-        draft
+    answer = (
+        draft.encode("utf-8")
         if draft is not None
-        else exercise.path(workspace).read_text(encoding="utf-8-sig")
+        else exercise.path(workspace).read_bytes()
     )
-    if has_not_done_marker(source):
+    if has_not_done_marker(answer.decode("utf-8-sig")):
         return CheckResult(
             "blocked",
             "这道题还带着「我还没做完」标记：先修复代码，再删除标记所在行。",
         )
 
-    # 这些题的样例会读写固定名称的文件，甚至清理整个 tmp_build 目录。
+    # 检查前和进度落盘前都要识别外部编辑、课程升级，不能长时间占用工作区锁。
+    checker = exercise.check_path(workspace).read_bytes()
+    versions = (sha256(answer).hexdigest(), sha256(checker).hexdigest())
+
+    def run(root: Path) -> CheckResult:
+        return replace(
+            _run_child(root, exercise, timeout, versions), _versions=versions
+        )
+
     # 仅给内置题切换工作目录，自定义课程仍可访问自己的相对路径数据。
-    uses_files = exercise.topic == "files" or exercise.id in {
-        "exceptions05",
-        "generators08",
-        "context05",
-        "context07",
-    }
-    if draft is None and (not uses_files or not has_reference(exercise)):
-        return _run_child(workspace, exercise, timeout)
+    if draft is None and not _uses_sample_files(exercise, checker):
+        return run(workspace)
 
-    from shutil import copyfile
     from tempfile import TemporaryDirectory
-
-    from .workspace import portable_name
-
-    if not all(map(portable_name, (exercise.topic, exercise.id))):
-        return CheckResult("failed", "练习编号无效。", internal_error=True)
 
     # 检查脚本可能相对 cwd 再次访问题面，保留两个文件在工作区的原始布局。
     with TemporaryDirectory(prefix="qiaoma-check-") as folder:
@@ -516,12 +667,14 @@ def _run_check(
         target.parent.mkdir(parents=True)
         check.parent.mkdir(parents=True)
         # 避免 Windows 再次转换 CRLF，导致错误位置多算空行。
-        target.write_bytes(source.encode("utf-8"))
-        copyfile(exercise.check_path(workspace), check)
-        return _run_child(root, exercise, timeout)
+        target.write_bytes(answer)
+        check.write_bytes(checker)
+        return run(root)
 
 
-def _run_child(workspace: Path, exercise: Exercise, timeout: float) -> CheckResult:
+def _run_child(
+    workspace: Path, exercise: Exercise, timeout: float, versions: tuple[str, str]
+) -> CheckResult:
     try:
         proc = subprocess.run(
             [
@@ -532,6 +685,7 @@ def _run_child(workspace: Path, exercise: Exercise, timeout: float) -> CheckResu
                 __file__,
                 str(exercise.path(workspace)),
                 str(exercise.check_path(workspace)),
+                *versions,
             ],
             check=False,
             stdin=subprocess.DEVNULL,  # 自动检查不能抢走编辑器的键盘输入。
@@ -564,6 +718,6 @@ if __name__ == "__main__":
     # 练习中的日志与警告不进入判题协议，避免循环打印占满父进程内存。
     with open(os.devnull, "w", encoding="utf-8") as sink:
         sys.stderr = sink
-        result = _execute(sys.argv[1], sys.argv[2])
+        result = _execute(*sys.argv[1:])
         sys.stderr = sys.__stderr__
     print(_RESULT_PREFIX + json.dumps(asdict(result)), file=sys.__stderr__)

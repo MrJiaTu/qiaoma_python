@@ -33,6 +33,33 @@ async def test_plan_shows_content_before_first_resize(workspace):
         assert "F8" in observed[1] and "Enter" in observed[1]
 
 
+async def test_plan_relative_change_uses_the_value_at_lock_time(workspace, monkeypatch):
+    from contextlib import contextmanager
+
+    from qiaoma.core import state
+
+    lock = state.workspace_lock
+    app = QiaomaApp(workspace, show_plan=True)
+
+    @contextmanager
+    def other_window_first(root):
+        with monkeypatch.context() as patch:
+            patch.setattr(state, "workspace_lock", lock)
+            set_goals(State.load(root), review=8, challenge=9)
+        with lock(root):
+            yield
+
+    async with app.run_test(size=(32, 16)) as pilot:
+        await pilot.pause()
+        monkeypatch.setattr(state, "workspace_lock", other_window_first)
+        await pilot.press("right")
+        assert State.load(workspace).daily_goals == {
+            "new": 4,
+            "review": 9,
+            "challenge": 9,
+        }
+
+
 def test_set_goals_validates_all_before_saving(workspace):
     state = State.load(workspace)
     state.mark_done("variables01")

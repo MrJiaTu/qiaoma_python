@@ -5,10 +5,13 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .locking import workspace_lock
 from .originals_dev0 import COURSE_DIGEST as DEV0_DIGEST
 from .originals_dev0 import ORIGINALS as DEV0_ORIGINALS
+from .originals_dev1 import COURSE_DIGEST as DEV1_DIGEST
+from .originals_dev1 import ORIGINALS as DEV1_ORIGINALS
 from .originals_v1 import COURSE_DIGEST, ORIGINALS
-from .workspace import create_new_file, packaged_curriculum
+from .workspace import check_student_path, create_new_file, packaged_curriculum
 
 # v0.6.0 对应文件的 SHA-256，只统一 CRLF 与 LF，不忽略其他改动。
 _ORIGINALS = {
@@ -308,8 +311,16 @@ def _refresh_originals(root: Path, *versions: dict[str, str]) -> int:
 
 def update_checks(workspace: Path) -> tuple[int, int]:
     """保留 v0.7.0 升级命令，仅处理最初的五道题。"""
+    root = workspace.resolve()
+    check_student_path(root)
+    with workspace_lock(root):
+        return _update_checks(root)
+
+
+def _update_checks(root: Path) -> tuple[int, int]:
+    """由两种升级入口在持锁时调用，避免同一进程重复申请文件锁。"""
     updated = _refresh_originals(
-        workspace.resolve(),
+        root,
         {"checks/" + path: digest for path, digest in _ORIGINALS.items()},
     )
     return updated, len(_ORIGINALS) - updated
@@ -317,14 +328,22 @@ def update_checks(workspace: Path) -> tuple[int, int]:
 
 def _refresh_course_files(root: Path) -> int:
     # 只按已知原始内容升级，不凭文件名覆盖学员修改过的答案和自定义检查。
-    return _refresh_originals(root, _V08_FILES, _V09_FILES, ORIGINALS, DEV0_ORIGINALS)
+    return _refresh_originals(
+        root, _V08_FILES, _V09_FILES, ORIGINALS, DEV0_ORIGINALS, DEV1_ORIGINALS
+    )
 
 
 def update_course(workspace: Path) -> tuple[int, int]:
     """升级标准课程。先核对冲突，最后切换清单，中断后可重新执行。"""
+    root = workspace.resolve()
+    check_student_path(root)
+    with workspace_lock(root):
+        return _update_course(root)
+
+
+def _update_course(root: Path) -> tuple[int, int]:
     from .manifest import load_manifest
 
-    root = workspace.resolve()
     source = packaged_curriculum()
     info = root / "info.toml"
     if info.resolve() != info:
@@ -335,7 +354,7 @@ def update_course(workspace: Path) -> tuple[int, int]:
     if current == _normalized(latest):
         return 0, _refresh_course_files(root)
     digest = sha256(current).hexdigest()
-    if digest in (COURSE_DIGEST, DEV0_DIGEST):
+    if digest in (COURSE_DIGEST, DEV0_DIGEST, DEV1_DIGEST):
         # 0.8.0 及之后的已知版本均包含实战轨道。仅更新原版题面、检查和清单。
         updated = _refresh_course_files(root)
         _replace(info, latest, expected=raw)
@@ -366,7 +385,7 @@ def update_course(workspace: Path) -> tuple[int, int]:
         if target.resolve() != target:
             raise ValueError(f"新增题目路径中含符号链接，已停止升级。{target}")
         create_new_file(target, content)
-    updated, _ = update_checks(root)
+    updated, _ = _update_checks(root)
     updated += _refresh_originals(root, _COURSE_FILES)
     updated += _refresh_course_files(root)
     _replace(info, latest, expected=raw)

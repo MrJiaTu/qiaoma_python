@@ -93,6 +93,22 @@ def workspace(tmp_path: Path) -> Path:
     return make_workspace(tmp_path)
 
 
+@pytest.fixture
+def wait_for_editor():
+    """列表、课程地图分别异步关闭，等待编辑器处理完选题结果。"""
+    from qiaoma.screens.exercise import ExerciseScreen
+
+    async def wait(pilot):
+        async def return_to_editor():
+            while not isinstance(pilot.app.screen, ExerciseScreen):
+                await pilot.pause(0.01)
+            await pilot.pause()
+
+        await asyncio.wait_for(return_to_editor(), timeout=5)
+
+    return wait
+
+
 @pytest.fixture(autouse=True)
 def finish_windows_timers(request):
     """旧版 pytest-asyncio 直接关闭 event_loop，Windows 的计时器取消仍要等线程返回。"""

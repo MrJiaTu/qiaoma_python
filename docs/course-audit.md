@@ -1,6 +1,6 @@
 # 293 道练习审查记录
 
-2026-12-27，1.1.0.dev1 本地预览版。Windows x64，CPython 3.12.10。对照 1.0.2 版的标准题库。所有练习仍使用原来的编号和课题顺序。
+2026-12-27，1.1.0。Windows x64，CPython 3.12.10。对照 1.0.2 版的标准题库。所有练习仍使用原来的编号和课题顺序。
 
 ## 每一道题都做了什么
 
@@ -21,10 +21,18 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 初级 | 12 | 120 | 6 | 1 | 370 | 89 |
 | 中级 | 8 | 80 | 80 | 16 | 218 | 8 |
-| 算法 | 5 | 50 | 50 | 10 | 125 | 0 |
+| 算法 | 5 | 50 | 50 | 10 | 133 | 0 |
 | 面试 | 3 | 30 | 30 | 8 | 77 | 0 |
 | 实战 | 4 | 13 | 13 | 0 | 39 | 0 |
-| 合计 | 32 | 293 | 179 | 35 | 829 | 97 |
+| 合计 | 32 | 293 | 179 | 35 | 837 | 97 |
+
+## 本轮边界复核
+
+在临时副本中试投了 83 题的 168 种边界变体，包含严格与非严格不等式互换、逻辑与和或互换、返回空值、异常类型变化。逐项复核初次通过的 30 份，确认其中 4 处漏判并修复。复测后有 142 份被拒绝，26 份属于等价实现或题面没有规定的行为。例如车费起步里程正好 3 公里时，按零公里加收的结果与直接收起步价相同。未把这种写法列为错误。
+
+- 二叉搜索树验证右子树的重复值和深层祖先下界。旋转数组覆盖右端点。整数平方根检查 2 和大完全平方数前一个整数。异常与 finally 题要求保留题目中的两个返回值。
+- 手写排序观察比较是否全部交给内置排序。二分查找、旋转查找、找峰值和计数排序在较长输入上计数，不用运行时间判定。允许迭代、递归和合适的标准库二分写法。这些样例只能发现常见偏差，无法证明任意输入的时间复杂度。
+- 新增 8 个算法场景。用旧版 dev1 程序检查本次更新的 11 份题目，参考解答均通过。旧版运行器跳过尚不支持的比较计数场景。
 
 ## 典型修订
 
@@ -44,10 +52,10 @@
 
 ```console
 python -X utf8 tools/audit_curriculum.py --jobs 3 --json build/maintenance/audit.json --html build/maintenance/course-review.html
-python -X utf8 -m pytest -q tests/test_course_cases.py tests/test_judge_quality.py tests/test_check_regressions.py tests/test_dynamic_cases.py tests/test_more_cases.py tests/test_linear_checks.py
+python -X utf8 -m pytest -q tests/test_course_cases.py tests/test_judge_quality.py tests/test_check_regressions.py tests/test_dynamic_cases.py tests/test_more_cases.py tests/test_linear_checks.py tests/test_search_boundaries.py
 python -X utf8 tools/check_upgrade.py
 ```
 
 逐题 JSON 包括编号、题名、课题、场景数、各场景名称、四种提交状态及异常。适用时还包括 `constant` 字段。生成的 HTML 可按课题、检查类型、题号、场景名和多个关键词筛选。展开条目可见内置原题和各组结果。额外的反例和等价写法测试覆盖常见误解、硬编码答案和容易误拒的写法。有限样本无法证明所有 Python 实现的正确性，也无法完全判别自然语言回答。以后收到误判报告，先把最小复现加入回归用例。
 
-`update-course` 只按稳定版和上一次预览版原件的内容指纹更新题面和判题，保留已经编辑的文件。通过记录不会因规则改变而清除。重新检查时按新版规则判题。升级前建议备份，便于在保留自己答案的同时查阅新题面。
+`update-course` 只按历史发布版与两次预览版原件的内容指纹更新题面和判题，保留已经编辑的文件。通过记录不会因规则改变而清除。重新检查时按新版规则判题。升级前建议备份，便于在保留自己答案的同时查阅新题面。

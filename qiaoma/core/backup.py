@@ -15,7 +15,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 from .locking import workspace_lock
 from .manifest import parse_manifest
 from .state import PREVIOUS_STATE, State, StateReadError, unique_fields, write_snapshot
-from .workspace import check_student_path, portable_name
+from .workspace import check_student_path, find_workspace, portable_name
 
 _INDEX = "qiaoma-backup.json"
 _FORMAT = "qiaoma-workspace-v1"
@@ -43,7 +43,9 @@ def _check_name(name: str) -> None:
     parts = name.split("/")
     if not all(portable_name(part) for part in parts) or (
         name not in _META
-        and not (len(parts) >= 2 and parts[0] in _FOLDERS and name.endswith(".py"))
+        and not (
+            len(parts) >= 2 and parts[0] in _FOLDERS and name.lower().endswith(".py")
+        )
     ):
         raise ValueError("备份中含有不支持的路径或文件名。")
 
@@ -110,7 +112,7 @@ def _files(root: Path):
                 raise ValueError("学习目录中含链接，已取消备份。")
             if path.is_dir():
                 pending.append(path)
-            elif path.suffix == ".py":
+            elif path.suffix.lower() == ".py":
                 yield path
 
 
@@ -251,6 +253,13 @@ def restore_workspace(
     check_student_path(destination)
     if destination.exists() or destination.is_symlink():
         raise ValueError("恢复目录已存在，请指定尚未创建的新目录。")
+    # 父工作区会递归收集这三个目录中的代码，避免下一次备份混入另一套答案。
+    target = destination.resolve()
+    outer = find_workspace(target.parent, use_home=False)
+    if outer is not None and any(
+        target.is_relative_to(outer / name) for name in _FOLDERS
+    ):
+        raise ValueError("请在已有学习目录的题面、检查和草稿文件夹之外恢复。")
     with TemporaryDirectory(dir=destination.parent, prefix=".qiaoma-restore-") as temp:
         root = Path(temp) / "workspace"
         root.mkdir()

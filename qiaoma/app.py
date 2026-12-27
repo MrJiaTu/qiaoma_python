@@ -9,6 +9,7 @@ from typing import ClassVar
 from rich.text import Text
 from textual.app import App
 from textual.binding import Binding, BindingType
+from textual.screen import Screen
 
 from .core.commands import command
 from .core.manifest import load_manifest
@@ -84,6 +85,10 @@ class QiaomaApp(App):
             else show_welcome
         )
         self._start_plan = start_plan
+
+    def accepts_choice(self, screen: Screen) -> bool:
+        """只允许栈顶界面处理选题消息，忽略切换界面前排队的重复按键。"""
+        return self.is_running and bool(self.screen_stack) and self.screen is screen
 
     def refresh_state(self) -> State:
         try:

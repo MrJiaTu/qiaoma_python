@@ -97,6 +97,34 @@ def test_fresh_workspace_and_no_overwrite(workspace, tmp_path):
     assert not (tmp_path / "bad").exists()
 
 
+def test_backup_includes_mixed_case_python_drafts(workspace, tmp_path):
+    drafts = workspace / "drafts"
+    drafts.mkdir()
+    (drafts / "练习.PY").write_bytes(b"# unfinished\r\n")
+    (drafts / "笔记.txt").write_bytes(b"private")
+    source = tmp_path / "drafts.zip"
+    backup_workspace(workspace, source)
+    assert backup.inspect_backup(source).drafts == 1
+    target = tmp_path / "restored-drafts"
+    restore_workspace(source, target)
+    assert (target / "drafts/练习.PY").read_bytes() == b"# unfinished\r\n"
+    assert not (target / "drafts/笔记.txt").exists()
+
+
+@pytest.mark.parametrize("folder", ["exercises", "checks", "drafts"])
+def test_restore_cannot_put_a_second_course_inside_managed_files(
+    workspace, tmp_path, folder
+):
+    source = tmp_path / "course.zip"
+    backup_workspace(workspace, source)
+    parent = workspace / folder
+    parent.mkdir(exist_ok=True)
+    destination = parent / "new"
+    with pytest.raises(ValueError, match="学习目录"):
+        restore_workspace(source, destination)
+    assert not destination.exists()
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -292,6 +320,8 @@ def test_unknown_fields_and_ids_survive_edits(workspace):
     [
         b'{"completed":["variables01"],"completed":[]}',
         b'{"daily_goals":{"review":8,"review":0}}',
+        b'{"activity":{"2026-01-02":{"passed":4},"20260102":{"failed":2}}}',
+        b'{"daily":{"20260102":{"a":"new"},"2026-01-02":{"b":"review"}}}',
         b'{"current":"\\ud800"}',
         b'{"progress":{"variables01":{"future":NaN}}}',
     ],

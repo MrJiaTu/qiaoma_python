@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Force build/maintenance | Out-Null
 git diff --check
 ```
 
-课程升级验证需要完整的历史标签。只拿到发行包时，按[开发手册](docs/development.md)区分无需历史的检查。macOS 和 Linux 使用 `python3 -m venv .venv`，后续解释器为 `.venv/bin/python`。测试数据用 `tmp_path`、`TemporaryDirectory` 或明确指定的临时工作区。不要对真实的 `~/.qiaoma`、用户答案、仓库内置题库运行会写入的练习命令。
+课程升级验证需要完整的历史标签和开发版提交 `f1a9e63`。只拿到发行包时，按[开发手册](docs/development.md)区分无需历史的检查。macOS 和 Linux 使用 `python3 -m venv .venv`，后续解释器为 `.venv/bin/python`。测试数据用 `tmp_path`、`TemporaryDirectory` 或明确指定的临时工作区。不要对真实的 `~/.qiaoma`、用户答案、仓库内置题库运行会写入的练习命令。
 
 ## 变更检查
 

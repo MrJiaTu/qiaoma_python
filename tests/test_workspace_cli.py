@@ -202,6 +202,30 @@ def test_due_after_rechecking_saved_answer(workspace, capsys):
     assert "-w " in output and " review due --start" in output
 
 
+@pytest.mark.parametrize(
+    ("signal", "code", "notice"),
+    [(KeyboardInterrupt, 130, "已中断"), (EOFError, 1, "未收到确认")],
+)
+def test_reset_cancel_keeps_work(workspace, monkeypatch, capsys, signal, code, notice):
+    answer = workspace / "exercises/variables/variables01.py"
+    progress = workspace / "state.json"
+    answer.write_bytes("变量 = '练习'\r\n".encode())
+    progress.write_bytes(b'{"completed":["variables01"]}')
+    before = (answer.read_bytes(), progress.read_bytes())
+
+    def cancel(_prompt):
+        raise signal
+
+    monkeypatch.setattr("builtins.input", cancel)
+    with pytest.raises((SystemExit, KeyboardInterrupt)) as error:
+        main(["-w", str(workspace), "reset", "variables01"])
+    assert isinstance(error.value, SystemExit)
+    assert error.value.code == code
+    assert notice in capsys.readouterr().out
+    assert (answer.read_bytes(), progress.read_bytes()) == before
+    assert not (workspace / "drafts").exists()
+
+
 def test_cli_reset_does_not_replace_edits_made_during_confirmation(
     workspace, monkeypatch
 ):

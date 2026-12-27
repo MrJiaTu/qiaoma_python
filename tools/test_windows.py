@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from hashlib import sha256
@@ -30,14 +31,24 @@ def check_bundle(bundle: ZipFile, expected: str, wheel: Path | None = None) -> N
     }
     if missing := required - names:
         raise ValueError(f"免安装包缺少 {sorted(missing)}")
-    for name in names:
+    for member in bundle.infolist():
+        name = member.filename
         parts = name.split("/")
         lowered = {part.casefold() for part in parts}
         if (
             parts[0] != "Qiaoma"
+            or member.orig_filename != name
+            or stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG)
             or lowered & {"", ".", ".."}
-            or "\\" in name
-            or ":" in name
+            or any(c in '<>:"\\|?*' or ord(c) < 32 for c in name)
+            or any(
+                part.endswith((".", " "))
+                or re.fullmatch(
+                    r"con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$",
+                    part.split(".", 1)[0].rstrip(),
+                )
+                for part in lowered
+            )
             or lowered
             & {
                 "__pycache__",
@@ -89,7 +100,67 @@ def check_bundle(bundle: ZipFile, expected: str, wheel: Path | None = None) -> N
                     raise ValueError(f"免安装版与 wheel 内容不一致 {name}")
 
 
-def verify(archive: Path, screenshot: Path) -> None:
+def signature_report(record: dict, expected_signer: str | None = None) -> str:
+    """报告 Windows 检查结果。只有指定了已核实的证书才做签名验收。"""
+    status = record.get("status")
+    if status == "NotSigned":
+        if expected_signer is not None:
+            raise ValueError("启动器未签名，无法通过签名验收")
+        return "Qiaoma.exe 未签名 · 本次只验收免安装包"
+    if status != "Valid":
+        raise ValueError(f"启动器签名状态异常 {status}")
+    actual = record.get("thumbprint") or ""
+    if not re.fullmatch(r"[a-fA-F0-9]{40}", actual):
+        raise ValueError("无法读取启动器的签名证书指纹")
+    if expected_signer is None:
+        return f"Qiaoma.exe 检测到签名，尚未核对预期签名者 · {actual}"
+    if actual.upper() != expected_signer.upper():
+        raise ValueError("签名证书与预期指纹不一致")
+    if record.get("timestamp") is not True:
+        raise ValueError("启动器缺少时间戳证书")
+    return "Qiaoma.exe 签名状态有效，证书指纹一致，已检测到时间戳证书"
+
+
+def read_signature(exe: Path) -> dict:
+    """只读检查启动器，不运行它，不申请签名。路径通过环境变量传递。"""
+    powershell = (
+        Path(os.environ["SystemRoot"])
+        / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    )
+    query = """
+    $ErrorActionPreference = 'Stop'
+    $sig = Get-AuthenticodeSignature -LiteralPath $env:QIAOMA_VERIFY_LAUNCHER
+    [pscustomobject]@{
+        status = $sig.Status.ToString()
+        thumbprint = $sig.SignerCertificate.Thumbprint
+        timestamp = $null -ne $sig.TimeStamperCertificate
+    } | ConvertTo-Json -Compress
+    """
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", query],
+        # 从 PowerShell 7 经 Python 启动 5.1 时，不能混用宿主的同名模块。
+        env={
+            **os.environ,
+            "PSModulePath": str(powershell.parent / "Modules"),
+            "QIAOMA_VERIFY_LAUNCHER": str(exe.resolve(strict=True)),
+        },
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        check=True,
+        timeout=60,
+    )
+    return json.loads(result.stdout)
+
+
+def verify(
+    archive: Path, screenshot: Path, *, expected_signer: str | None = None
+) -> None:
+    if (
+        screenshot.suffix.lower() != ".svg"
+        or screenshot.exists()
+        or screenshot.is_symlink()
+    ):
+        raise ValueError("欢迎页需要尚未创建的 SVG 文件，请换一个新路径")
     with TemporaryDirectory() as folder:
         root = Path(folder) / "敲码 免安装"
         expected = archive.name.removeprefix("qiaoma-").removesuffix("-windows-x64.zip")
@@ -99,6 +170,7 @@ def verify(archive: Path, screenshot: Path) -> None:
             bundle.extractall(root)
         app = root / "Qiaoma"
         exe = app / "Qiaoma.exe"
+        print(signature_report(read_signature(exe), expected_signer), flush=True)
         python = app / "runtime" / "python.exe"
         home = root / "体验 用户"
         home.mkdir()
@@ -198,12 +270,17 @@ def verify(archive: Path, screenshot: Path) -> None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--screenshot", type=Path, default=Path("windows-welcome.svg"))
+    parser.add_argument(
+        "--expected-signer",
+        metavar="证书指纹",
+        help="仅用于已签名构建，核对 Windows 返回的签名证书指纹和时间戳证书",
+    )
     args = parser.parse_args()
     try:
-        verify(args.archive, args.screenshot)
+        verify(args.archive, args.screenshot, expected_signer=args.expected_signer)
     except Exception as error:
         print("::error::" + " ".join(str(error).split())[-1500:])
         raise

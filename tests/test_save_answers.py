@@ -16,6 +16,53 @@ def first_file(workspace):
     return workspace / "exercises/variables/variables01.py"
 
 
+@pytest.mark.parametrize("action", ["quit", "switch", "backup", "reset"])
+async def test_last_keystroke_is_saved_before_the_change_message(workspace, action):
+    """同一轮事件里粘贴后退出或切题，TextArea.Changed 可能还在队列里。"""
+    path = first_file(workspace)
+    original = path.read_bytes()
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        screen = app.screen
+        screen.editor.insert("#")
+        assert screen.editor.text.startswith("#change")
+        if action == "quit":
+            await app.action_quit()
+        elif action == "switch":
+            screen.load_exercise("strings01")
+            await pilot.pause()
+            assert screen.exercise_id == "strings01"
+            assert not screen._dirty and screen._debounce_timer is None
+        elif action == "backup":
+            assert screen._save_for_backup()
+            await pilot.pause()
+            assert not screen._dirty and screen._debounce_timer is None
+        else:
+            screen._confirm_reset(True)
+            await pilot.pause()
+            assert not screen._dirty and screen._debounce_timer is None
+    if action == "reset":
+        assert b"#" + original in [
+            draft.read_bytes() for draft in (workspace / "drafts").glob("*.py")
+        ]
+    else:
+        assert path.read_bytes() == b"#" + original
+    assert State.load(workspace).stats(app.manifest).attempts == 0
+
+
+async def test_result_queued_immediately_before_edit_does_not_count(workspace):
+    from qiaoma.core.runner import CheckResult
+
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        screen = app.screen
+        screen.editor.insert("x")
+        screen._apply_result(screen._revision, CheckResult("passed", "旧结果"))
+        await pilot.pause()
+        assert not State.load(workspace).completed
+        assert screen._next_id is None and screen.editor.text.startswith("xchange")
+
+
 @pytest.mark.parametrize("cancel", ["enter", "escape"])
 async def test_reset_requires_confirmation(workspace, cancel):
     path = first_file(workspace)
@@ -56,7 +103,9 @@ async def test_reset_rechecks_disk_after_confirmation(workspace):
     [("ctrl+s",), ("ctrl+q",), ("escape",), ("f4", "down", "enter", "enter")],
 )
 @pytest.mark.parametrize("newline", [b"\n", b"\r\n"], ids=["lf", "crlf"])
-async def test_conflict_keeps_both_answers_and_stops_action(workspace, keys, newline):
+async def test_conflict_keeps_both_answers_and_stops_action(
+    workspace, keys, newline, wait_for_editor
+):
     path = first_file(workspace)
     path.write_bytes(b"change = 100 - 35" + newline)
     app = QiaomaApp(workspace)
@@ -66,6 +115,8 @@ async def test_conflict_keeps_both_answers_and_stops_action(workspace, keys, new
         draft = screen.editor.text
         path.write_bytes(b"change = 65 # external")
         await pilot.press(*keys)
+        if "f4" in keys:
+            await wait_for_editor(pilot)
         assert app.is_running and app.screen is screen
         assert screen.exercise_id == "variables01"
         assert path.read_bytes() == b"change = 65 # external"
@@ -142,7 +193,9 @@ async def test_same_due_copy_survives_plan_and_review_switches(tmp_path):
 
 
 @pytest.mark.parametrize("missing", [True, False])
-async def test_missing_or_readonly_file_keeps_draft_until_repaired(workspace, missing):
+async def test_missing_or_readonly_file_keeps_draft_until_repaired(
+    workspace, missing, wait_for_editor
+):
     path = first_file(workspace)
     original = path.read_bytes()
     app = QiaomaApp(workspace)
@@ -154,6 +207,7 @@ async def test_missing_or_readonly_file_keeps_draft_until_repaired(workspace, mi
             path.chmod(0o444)
         try:
             await pilot.press("x", "ctrl+s", "f4", "down", "enter", "enter")
+            await wait_for_editor(pilot)
             assert app.screen is screen and screen.exercise_id == "variables01"
             assert screen.editor.text.startswith("xchange")
             assert State.load(workspace).stats(app.manifest).attempts == 0
@@ -199,6 +253,34 @@ async def test_editing_a_bom_file_preserves_its_encoding_and_line_endings(worksp
     async with app.run_test() as pilot:
         await pilot.press("#", "ctrl+q")
     assert path.read_bytes() == BOM_UTF8 + b"#" + original
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+async def test_chinese_paste_survives_resize_and_restart(workspace, newline):
+    from codecs import BOM_UTF8
+
+    from textual.events import Paste
+
+    path = first_file(workspace)
+    original = "change = 100 - 35" + newline
+    path.write_bytes(BOM_UTF8 + original.encode())
+    pasted = "# 饭卡余额（元）\n午饭 = '牛肉面'\n"
+    expected = pasted.replace("\n", newline) + original
+
+    async with QiaomaApp(workspace).run_test(size=(40, 16)) as pilot:
+        screen = pilot.app.screen
+        # 终端先把粘贴事件交给应用，由它转发到焦点控件。
+        pilot.app.post_message(Paste(pasted))
+        await pilot.pause()
+        await pilot.resize_terminal(80, 24)
+        assert screen.editor.text == expected
+        await pilot.press("escape")
+    assert path.read_bytes() == BOM_UTF8 + expected.encode()
+    async with QiaomaApp(workspace).run_test(size=(32, 16)) as pilot:
+        assert pilot.app.screen.editor.text == expected
+        assert pilot.app.screen.editor.has_focus
+        assert not pilot.app.screen._dirty
+    assert State.load(workspace).attempts_on(date.today()) == 0
 
 
 async def test_file_changed_while_waiting_for_state_lock_is_not_credited(

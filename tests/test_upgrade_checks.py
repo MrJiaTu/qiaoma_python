@@ -50,6 +50,7 @@ def test_update_originals_is_explicit_and_repeatable(old_workspace, capsys):
 
     main(["-w", str(root), "update-checks"])
     assert "已更新 5" in capsys.readouterr().out
+    before[root / ".qiaoma.lock"] = b""
     for relative in ORIGINALS:
         before[root / "checks" / relative] = (
             packaged_curriculum() / "checks" / relative

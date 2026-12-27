@@ -1,14 +1,14 @@
 ![敲码 qiaoma · 不靠 AI，亲手敲每一行 Python](docs/brand/cover.png)
 
 <p align="center">
-  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-windows-x64.zip"><strong>Windows 免安装版</strong></a> · <a href="#开始练习">其他平台</a> · <a href="docs/guide.md">手册</a>
+  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-windows-x64.zip"><strong>Windows 免安装版</strong></a> · <a href="#开始练习">其他平台</a> · <a href="docs/guide.md">手册</a>
 </p>
 
 在 AI 能帮你写代码的今天，我想留一个自己想、自己敲、自己改的地方。这就是我做「敲码」的初衷。
 
 **敲码**是一款中文 Python 终端练习工具。从算清一碗面的找零，到独立写出个人记账本，**32 个课题、293 道练习**都能在本机完成。
 
-这里没有 AI 补全或代写。代码由你写，程序在本机检查。开发预览版的每道题都按检查场景反馈，便于找到出错的步骤。需要时再打开手册、提示或参考解答。
+这里没有 AI 补全或代写。代码由你写，程序在本机检查。每道题都按检查场景反馈，便于找到出错的步骤。需要时再打开手册、提示或参考解答。
 
 ![试写热身题 · 每盒 4 支彩笔，3 盒一共有多少支？](docs/images/v1.0.0/trial.png)
 
@@ -25,13 +25,13 @@
 
 ## 开始练习
 
-下方下载链接指向 **v1.0.2 稳定版**。当前源码为 **1.1.0.dev1 开发预览**，增加学习路径、按键说明、进度恢复，并改进判题。想试用预览版，可在当前仓库用 `py -3 start.py start --path "~/敲码试用"` 新建独立学习目录。macOS 和 Linux 把 `py -3` 换成 `python3`。已有进度请先看[备份和恢复](docs/guide.md#备份和恢复)。
+**敲码 v1.1.0** 增加了学习路径、按键说明和进度恢复。已有学习目录的同学请先[备份](docs/guide.md#备份和恢复)，再按[升级步骤](docs/guide.md#从旧版升级)更新课程。
 
-**Windows 10 / 11 x64**　[下载免安装版 ZIP](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-windows-x64.zip)，右键选择「全部解压」，打开 `Qiaoma` 文件夹，双击 `Qiaoma.exe`。请保留旁边的 `runtime` 文件夹。无需安装 Python，第一次就能离线练习。
+**Windows 10 / 11 x64**　[下载免安装版 ZIP](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-windows-x64.zip)，右键选择「全部解压」，打开 `Qiaoma` 文件夹，双击 `Qiaoma.exe`。请保留旁边的 `runtime` 文件夹。无需安装 Python，第一次就能离线练习。
 
 程序尚未签名。如果 Windows 提示发布者未知，请核对下载来源和 [SHA-256 校验值](docs/distribution.md#验证下载)。[Code signing policy · 签名、隐私与卸载](docs/distribution.md#code-signing-policy)
 
-**用本机 Python 启动**　[下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.0.2.zip)并完整解压。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`。首次启动会联网安装依赖。
+**用本机 Python 启动**　[下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.0.zip)并完整解压。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`。首次启动会联网安装依赖。
 
 | 系统 | 在解压目录中启动 |
 | --- | --- |
@@ -42,10 +42,10 @@
 <details>
 <summary>使用 pip 或 uv 安装</summary>
 
-v1.0.2 通过 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.2) 分发。安装时需要联网下载依赖。使用 pip 时，建议先激活虚拟环境。
+v1.1.0 通过 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 分发。安装时需要联网下载依赖。使用 pip 时，建议先激活虚拟环境。
 
 ```bash
-python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/qiaoma-1.0.2-py3-none-any.whl
+python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl
 qiaoma doctor
 qiaoma
 ```
@@ -60,7 +60,7 @@ qiaoma
 2. **自己动手。** 热身通过后，按 Enter 进入「食堂饭卡找零」。读题、改代码，再删除整行 `# 我还没做完`。
 3. **检查答案。** 按 Ctrl+S 或 F12。正式练习停笔约 2 秒也会自动检查。通过后按 F9 暂停跳题，可以多看一会儿。
 
-开发预览版在做题时可以按 **F11** 查全部按键。今日计划中，按 **F8** 直接续学，按 **F7** 优先复习已到期的题。窗口较窄时，底部只保留常用键，放大到 80 列、24 行以上更容易阅读题面。
+做题时可以按 **F11** 查全部按键。今日计划中，按 **F8** 直接续学，按 **F7** 优先复习已到期的题。窗口较窄时，底部只保留常用键，放大到 80 列、24 行以上更容易阅读题面。
 
 ## 进度在哪里？
 
@@ -72,7 +72,7 @@ qiaoma
 .\Qiaoma.exe -w "D:\我的练习"
 ```
 
-可以随时手动复制整个学习目录。在开发预览版的做题界面按 **Ctrl+B**，确认路径后按 Enter 即可备份。按 F3 选取已备份的 ZIP，再按 Enter 查看题数、进度和草稿数。只有按 F6 才会恢复到新目录。
+可以随时手动复制整个学习目录。在做题界面按 **Ctrl+B**，确认路径后按 Enter 即可备份。按 F3 选取已备份的 ZIP，再按 Enter 查看题数、进度和草稿数。只有按 F6 才会恢复到新目录。
 
 也可在仓库目录用 PowerShell 运行以下命令。把示例学习目录换成自己的路径，备份文件和恢复目录都要使用新名字。
 
@@ -85,11 +85,11 @@ py -3 start.py -w "$HOME\敲码还原" doctor
 
 ZIP 未加密，收录敲码管理的课程、代码、草稿与进度。到期复习的临时副本留在编辑器内。个人笔记等其他文件请另行复制。若与外部编辑器的修改冲突，可在学习目录的 `drafts` 文件夹里查找另存的草稿。判题会在本机运行代码，请只打开可信的工作区和备份。
 
-[v1.0.2 发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.2) · [旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
+[v1.1.0 发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) · [旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
 
 ## 接下来想练什么？
 
-按 **F4** 打开课程地图。每个课题都能独立开始，课题内的题目按顺序解锁。用开发预览版的 `qiaoma route` 可查看五条轨道的建议起点、续学位置和下次复习日期。刚开始学 Python 可以先练变量、分支和循环，再用函数完成一个小项目。
+按 **F4** 打开课程地图。每个课题都能独立开始，课题内的题目按顺序解锁。用 `qiaoma route` 可查看五条轨道的建议起点、续学位置和下次复习日期。刚开始学 Python 可以先练变量、分支和循环，再用函数完成一个小项目。
 
 | 学习方向 | 题数 | 练习内容 |
 | --- | ---: | --- |

@@ -6,7 +6,7 @@
 
 使用 Windows 10 / 11 x64 的完整 CPython 3.13、pip 和系统自带的 .NET Framework 4.x 编译器。以下示例以 PowerShell 和已激活的虚拟环境为准，使用新的输出目录。先联网准备依赖。生成 ZIP 和启动验收时使用本地文件，最终程序无需联网或另装 Python。
 
-`1.1.0.dev1` 仅供本地预览。版本号中的 `.dev1` 保留在包名、说明和启动器产品版本里。这一份预览包未签名，没有公开下载链接。
+本节适用于敲码 v1.1.0。正式版和开发预览包均未签名。预览版的包名、说明和启动器产品版本带有 `.devN`，请分别存放。
 
 ```powershell
 $out = "dist/preview"
@@ -28,16 +28,16 @@ Get-FileHash -Algorithm SHA256 $archive, $wheel, $sdist, "$out/windows-welcome.s
 
 - `Qiaoma.exe` 是带[项目图标](brand/qiaoma.svg)的控制台启动器。参数传给同目录下的 `runtime\python.exe`，判题也用这个解释器。请保留完整的 `Qiaoma` 文件夹。
 - 构建脚本会从当前 CPython 安装复制运行文件和许可证，跳过开发机的第三方包，再单独安装 wheel 及其依赖。这个解释器专用于敲码，省去了 pip、Tk 等组件。会移除安装脚本、开发机的路径记录和启动配置。`versions.txt` 记录 CPython、依赖版本和输入 wheel 的 SHA-256。
-- 验收时把同一 wheel 留在 ZIP 旁边。脚本核对其摘要，再逐个比对免安装版实际收录的敲码程序和课程文件。
+- 验收时把同一 wheel 留在 ZIP 旁边。脚本核对其摘要，再逐个比对免安装版实际收录的敲码程序和课程文件。欢迎页请使用尚未创建的 SVG 文件名。重复验收时换一个截图路径，保留原件。
 - 脚本会将压缩包解压到带空格的中文路径，在测试进程的搜索路径中排除系统 Python。先通过启动器检查默认工作区、自定义目录、环境自检、首题判题及重开后的答案与进度。再验证备份、只读预览、恢复到新目录、损坏进度回退以及保留原件。
 - 最后用包内解释器运行新手引导、打开窄屏按键说明、直接续学，在 32×16 的做题界面创建备份、预览并确认恢复，导出欢迎页并检查全部 293 份参考解答和场景结果。
 
 ## 验证下载
 
-从 [v1.0.2 发布页](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.0.2) 下载 Windows 免安装 ZIP 和 [SHA256SUMS.txt](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.0.2/SHA256SUMS.txt)。在下载目录打开 PowerShell，比较以下命令输出的 `Hash` 与校验文件中对应 ZIP 的值，忽略字母大小写。若不一致，请勿运行，重新下载并核对。当前程序未做代码签名。
+从 [v1.1.0 发布页](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载 Windows 免安装 ZIP 和 [SHA256SUMS.txt](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/SHA256SUMS.txt)。在下载目录打开 PowerShell，比较以下命令输出的 `Hash` 与校验文件中对应 ZIP 的值，忽略字母大小写。若不一致，请勿运行，重新下载并核对。当前程序未做代码签名。
 
 ```powershell
-Get-FileHash .\qiaoma-1.0.2-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\qiaoma-1.1.0-windows-x64.zip -Algorithm SHA256
 ```
 
 ## Code signing policy
@@ -49,7 +49,15 @@ Get-FileHash .\qiaoma-1.0.2-windows-x64.zip -Algorithm SHA256
 
 Qiaoma is applying for free code signing from SignPath Foundation. Current releases are unsigned. [MrJiaTu](https://github.com/MrJiaTu) is the author, reviewer and signing approver. Every signing request requires manual approval. Only the Qiaoma launcher built from this repository is in scope. See the [privacy policy](#隐私与本地执行) below.
 
-**v1.0.2 的 `Qiaoma.exe` 未签名。** 目前请从上方的 GitHub 发布页下载并核对文件。若今后启用签名，签名范围仅包含本项目从 [C# 源码](../tools/windows/Qiaoma.cs) 构建的启动器，保留随附的 Python 和第三方运行库原件。签名后应验证签名与时间戳，重新打包和验收，再生成下载校验值。
+**v1.1.0 的 `Qiaoma.exe` 未签名。** 目前请从上方的 GitHub 发布页下载并核对文件。若今后启用签名，签名范围仅包含本项目从 [C# 源码](../tools/windows/Qiaoma.cs) 构建的启动器，保留随附的 Python 和第三方运行库原件。签名后应验证签名与时间戳，重新打包和验收，再生成下载校验值。
+
+验收脚本解压后，先用 Windows 自带的 [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-5.1) 只读检查启动器。开发包的 `NotSigned` 会明确显示为未签名。若无法读取签名状态或签名损坏，脚本会停止。检查不会发起签名申请。
+
+未来取得签名后，从经审批的签名项目独立核对签名证书的 Windows 指纹。把 40 位十六进制指纹放在当前 PowerShell 会话的 `$expectedSigner` 变量中。以下命令要求 Windows 返回有效签名状态、签名者证书指纹一致且能读取时间戳证书。仍须人工核对发行者、时间戳和审批记录。
+
+```powershell
+python tools/test_windows.py $archive --screenshot "$out/signed-welcome.svg" --expected-signer $expectedSigner
+```
 
 ### 隐私与本地执行
 

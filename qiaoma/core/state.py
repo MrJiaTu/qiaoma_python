@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -52,8 +53,32 @@ def _counts(values: dict) -> Counter[str]:
     return Counter(values)
 
 
+def _dated_items(records: dict) -> Iterator[tuple[date, dict]]:
+    """同一天可有多种 ISO 写法，不能在规范化时静默丢弃其中一份。"""
+    seen = set()
+    for key, values in records.items():
+        day = date.fromisoformat(key)
+        if day in seen:
+            raise ValueError("进度中同一天有多份记录")
+        seen.add(day)
+        yield day, values
+
+
+def _check_new_progress(workspace: Path) -> None:
+    """主文件缺失但仍有快照时，须先恢复，不能让空记录挡住恢复入口。"""
+    try:
+        (workspace / PREVIOUS_STATE).lstat()
+    except FileNotFoundError:
+        return
+    raise StateReadError("缺少 state.json，已保留本地进度备份。")
+
+
 def write_snapshot(
-    path: Path, content: bytes, *, expected: bytes | None | object = _UNCHECKED
+    path: Path,
+    content: bytes,
+    *,
+    expected: bytes | None | object = _UNCHECKED,
+    initial: bool = False,
 ) -> None:
     """同目录写完并同步临时文件，成功后一次替换。调用方持有工作区锁。"""
     temp_path = None
@@ -70,6 +95,8 @@ def write_snapshot(
             current = path.read_bytes() if path.exists() else None
             if current != expected:
                 raise ValueError("学习记录已在其他窗口更新，请重新读取后再保存。")
+        if initial:
+            _check_new_progress(path.parent)
         temp_path.replace(path)
     finally:
         if temp_path is not None:
@@ -106,9 +133,12 @@ class State:
     @staticmethod
     def _file_stamp(path: Path) -> tuple[int, int, int] | None:
         try:
-            info = path.stat()
+            info = path.lstat()
         except FileNotFoundError:
+            _check_new_progress(path.parent)
             return None
+        if not stat.S_ISREG(info.st_mode):
+            raise StateReadError("state.json 是链接或非常规文件，已停止读取。")
         return info.st_ino, info.st_mtime_ns, info.st_size
 
     def refreshed(self) -> State:
@@ -125,8 +155,6 @@ class State:
         state_path = Path(workspace) / "state.json"
         stamp = cls._file_stamp(state_path)
         if stamp is None:
-            if (Path(workspace) / PREVIOUS_STATE).exists():
-                raise StateReadError("缺少 state.json，已保留本地进度备份。")
             return cls(workspace, completed=set(), current_id=None)
         state = cls.from_bytes(workspace, state_path.read_bytes())
         state._stamp = stamp
@@ -172,8 +200,8 @@ class State:
         state.failure_counts = _counts(data.pop("failure_counts", {}))
         # 旧工作区没有日期记录，保留完成进度，不补造打卡。
         state._activity = {
-            date.fromisoformat(day): _counts(counts)
-            for day, counts in data.pop("activity", {}).items()
+            day: _counts(counts)
+            for day, counts in _dated_items(data.pop("activity", {}))
         }
         state._progress = {
             key: Progress.load(record)
@@ -186,12 +214,12 @@ class State:
                 raise ValueError("每日目标格式异常")
             else:
                 state.daily_goals[key] = value
-        for day, results in data.pop("daily", {}).items():
+        for day, results in _dated_items(data.pop("daily", {})):
             if not isinstance(results, dict) or any(
                 not isinstance(v, str) for v in results.values()
             ):
                 raise ValueError("每日练习记录格式异常")
-            state._daily[date.fromisoformat(day)] = results
+            state._daily[day] = results
         state._extra = data
         return state
 
@@ -241,7 +269,9 @@ class State:
             if self._raw == content:
                 return  # 打开同一道题时保留上一次真正变更前的备份。
             write_snapshot(self._workspace / PREVIOUS_STATE, self._raw)
-        write_snapshot(state_path, content, expected=self._raw)
+        write_snapshot(
+            state_path, content, expected=self._raw, initial=self._raw is None
+        )
         self._raw = content
         self._stamp = self._file_stamp(state_path)
 

@@ -113,3 +113,37 @@ def test_learner_output_does_not_mask_result(workspace: Path):
     result = run_check(workspace, ex)
     assert result.status == "failed" and result.counts_as_attempt
     assert "找零应为 65 元" in result.message and "noise" not in result.message
+
+
+@pytest.mark.parametrize("using_cases", [False, True])
+def test_missing_checker_dependency_is_not_a_learner_error(workspace, using_cases):
+    ex = load_manifest(workspace).exercise("variables01")
+    source = "import missing_checker_module\nassert change == 65\n"
+    if using_cases:
+        source = 'with _check_cases.case("原例"):\n' + "".join(
+            "    " + line for line in source.splitlines(keepends=True)
+        )
+    ex.check_path(workspace).write_text(source, encoding="utf-8")
+    result = run_check(workspace, ex)
+    assert result.internal_error and not result.counts_as_attempt
+    assert (
+        "检查文件" in result.message and "missing_checker_module" not in result.message
+    )
+
+
+def test_missing_import_in_learner_function_still_reports_the_learner_line(workspace):
+    ex = load_manifest(workspace).exercise("variables01")
+    ex.path(workspace).write_text(
+        "def f():\n    import missing_local_module\n", encoding="utf-8"
+    )
+    ex.check_path(workspace).write_text("assert f() == 1\n", encoding="utf-8")
+    result = run_check(workspace, ex)
+    assert result.counts_as_attempt and "第 2 行" in result.message
+
+
+def test_input_has_an_offline_check_explanation(workspace):
+    ex = load_manifest(workspace).exercise("variables01")
+    ex.path(workspace).write_text("change = input()\n", encoding="utf-8")
+    result = run_check(workspace, ex)
+    assert result.counts_as_attempt and "第 1 行" in result.message
+    assert "键盘" in result.message and "input" in result.message

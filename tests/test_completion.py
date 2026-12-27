@@ -58,9 +58,12 @@ async def test_rechecking_and_editing_do_not_replay_rewards(workspace, monkeypat
         assert not panel.border_subtitle
         await pilot.press("f9")
         assert screen.exercise_id == "variables01"
-        screen._apply_result(screen._revision, CheckResult("passed", "通过"))
+        # 撤回刚刚插入的 x 后实际复查，编辑中的代码不能直接接受旧结果。
+        await pilot.press("backspace", "ctrl+s")
+        await app.workers.wait_for_complete()
         assert "再次通过" in str(panel.border_title)
         assert "解锁成就" not in str(panel.render())
+        assert app.state.stats(app.manifest).attempts == 3
 
 
 @pytest.mark.parametrize("all_done", [False, True])

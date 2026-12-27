@@ -20,7 +20,9 @@ def prepare(project):
     identity = f"{project}\n{sys.base_prefix}\n{sys.version_info[:2]}".encode()
     key = hashlib.sha256(identity + metadata.read_bytes()).hexdigest()[:16]
     env = base / key
-    if base.is_symlink() or env.is_symlink():
+    # Windows 的目录联接不一定被 is_symlink 识别。只核对环境目录，
+    # Linux 和 macOS 的 venv 可以正常使用指向系统解释器的 bin/python。
+    if any(p.is_symlink() or p.resolve() != p.absolute() for p in (base, env)):
         raise RuntimeError("运行目录指向了其他位置。请将源码解压到新的文件夹。")
     python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     ready = env / ".qiaoma-ready"
