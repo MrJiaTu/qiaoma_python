@@ -1,11 +1,9 @@
 import threading as _threading
 
-assert tickets == 0, f"两线程各抢 50 张后应为 0：{tickets}"
+with _check_cases.case("两个窗口各抢 50 张"):
+    assert tickets == 0, "开始有 100 张票，两个窗口各抢 50 张后应为 0。"
 
-# 用可观测的票数再试两次，检查扣票瞬间是否一直持有同一把共享锁。
 _lock_types = (type(_threading.Lock()), type(_threading.RLock()))
-_shared = {obj for obj in globals().values() if isinstance(obj, _lock_types)}
-assert _shared, "请为两个抢票线程创建一把共享锁。"
 
 
 def _held(lock):
@@ -22,10 +20,18 @@ class _Tickets(int):
         return self - (-amount)
 
 
-tickets = _Tickets(100)
-for _remaining in (50, 0):
+with _check_cases.case("用同一把锁扣票"):
+    _shared = {obj for obj in globals().values() if isinstance(obj, _lock_types)}
+    assert _shared, "请为两个抢票线程创建一把共享锁。"
+    tickets = _Tickets(100)
+    for _remaining in (50, 0):
+        grab()
+        assert isinstance(tickets, _Tickets) and tickets == _remaining, (
+            "每次执行 grab 都应从当前余票中扣除 50 张。"
+        )
+        assert not any(_held(lock) for lock in _shared), "扣完票后要释放锁。"
+
+with _check_cases.case("换一批余票"):
+    tickets = 173
     grab()
-    assert isinstance(tickets, _Tickets) and tickets == _remaining, (
-        "每次执行 grab 都应从当前余票中扣除 50 张。"
-    )
-    assert not any(_held(lock) for lock in _shared), "扣完票后要释放锁。"
+    assert tickets == 123, "起始票数发生变化时，抢票次数仍然为 50 次。"

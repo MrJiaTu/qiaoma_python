@@ -57,6 +57,11 @@ class StudySummary(Static):
         block.append(f" {stats.completed:>3} / {stats.total:>3} 题", "bold")
         block.append(separator, "#37506c")
         block.append("F7  复习", "bold #87bfff")
+        due = state.due_exercises(manifest)
+        if due:
+            block.append(f"\nD 到期复习   {len(due):>4} 题", "#ffc474")
+        elif upcoming := state.upcoming_review(manifest):
+            block.append(f"\n下次 {upcoming[0]:%m/%d}   {upcoming[1]:>4} 题", "#87bfff")
         for label, source in (("错题本", "mistakes"), ("收藏夹", "favorites")):
             count = len(state.review_exercises(manifest, source))
             block.append(f"\n{label}", muted)

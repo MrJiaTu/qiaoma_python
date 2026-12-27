@@ -9,6 +9,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import VerticalScroll
 from textual.events import Resize
+from textual.geometry import Size
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
@@ -16,6 +17,32 @@ from ..core.plan import GOALS, MAX_GOAL, format_plan, next_item, set_goals
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
+
+
+def format_plan_keys(width: int, *, can_start: bool) -> Text:
+    """给常用入口固定位置，目标调整和选课提示各占一行。"""
+    if width >= 47:
+        adjust = "↑↓ 选目标  ←→ 调整题量  0 关闭此项  ·  自动保存"
+        start = " Enter 开始计划 "
+        follow = "F7 复习  F8 直接续学"
+        browse = "F4 选课  F5 统计 → Tab 报告  Esc 返回"
+    elif width >= 29:
+        adjust = "↑↓ 选目标  ←→ 调整  0 关闭"
+        start = " Enter 开始 "
+        follow = "F7 复习  F8 续学"
+        browse = "F4 选课  F5 统计  Esc 返回"
+    else:
+        adjust = "↑↓目标 ←→调整 0关闭"
+        start = "Enter开始"
+        follow = "F7复习 F8续学"
+        browse = "F4选课 F5统计 Esc返回"
+    keys = Text(adjust + "\n")
+    if can_start:
+        keys.append(start, "bold #0b1322 on #53dfc2")
+        keys.append(" " if width < 47 else "  ")
+    keys.append(follow, "bold #87bfff")
+    keys.append("\n" + browse)
+    return keys
 
 
 class PlanModal(ModalScreen[str | None]):
@@ -49,6 +76,8 @@ class PlanModal(ModalScreen[str | None]):
         ("0", "disable", "关闭目标"),
         ("enter", "start", "开始计划"),
         ("f4", "map", "自由选课"),
+        ("f7", "review", "复习"),
+        ("f8", "resume", "直接续学"),
         ("f5", "stats", "学习统计"),
         ("escape", "cancel", "返回"),
     ]
@@ -57,19 +86,24 @@ class PlanModal(ModalScreen[str | None]):
         super().__init__()
         self._app_ref = app_ref
         self.selected = 0
+        self._layout_size: Size | None = None
 
     def compose(self) -> ComposeResult:
+        plan, keys = self._content(self.app.size)
         with VerticalScroll():
-            yield Static(id="plan-summary")
-            yield Static(id="plan-keys")
+            yield Static(plan, id="plan-summary")
+            yield Static(keys, id="plan-keys")
 
     def on_resize(self, event: Resize) -> None:
-        self.set_class(event.size.width < 70 or event.size.height < 23, "compact")
-        self.call_after_refresh(self._update_plan)
+        if event.size != self._layout_size:
+            self._update_plan(event.size)
 
-    def _update_plan(self) -> None:
-        # 给滚动条预留一列，避免调整窗口时标题因换行反复触发滚动。
-        width = self.query_one(VerticalScroll).content_size.width - 1
+    def _content(self, size: Size) -> tuple[Text, Text]:
+        """首帧直接排好两块内容，按窗口宽度扣除边框、内边距和一列滚动条。"""
+        self._layout_size = size
+        compact = size.width < 70 or size.height < 23
+        self.set_class(compact, "compact")
+        width = max(1, min(76, size.width * 96 // 100) - (5 if compact else 9))
         state = self._app_ref.refresh_state()
         manifest = self._app_ref.manifest
         plan = format_plan(
@@ -77,22 +111,16 @@ class PlanModal(ModalScreen[str | None]):
             manifest,
             width=width,
             selected=tuple(GOALS)[self.selected],
-            compact=self.size.height < 18,
+            compact=size.height < 18,
         )
+        keys = format_plan_keys(
+            width - 2, can_start=next_item(state, manifest) is not None
+        )
+        return plan, keys
+
+    def _update_plan(self, size: Size | None = None) -> None:
+        plan, keys = self._content(size or self.app.size)
         self.query_one("#plan-summary", Static).update(plan)
-        keys = Text(
-            "↑↓ 选目标  ←→ 调整题量  0 关闭此项  ·  自动保存\n"
-            if width >= 50
-            else "↑↓ 选目标  ←→ 调整  0 关闭\n"
-        )
-        if next_item(state, manifest):
-            keys.append(" Enter 开始计划 ", "bold #0b1322 on #53dfc2")
-            keys.append("  " if width >= 46 else "\n")
-        keys.append(
-            "F4 选课  F5 统计 → Tab 报告  Esc 返回"
-            if width >= 46
-            else "F4选课 F5统计→Tab报告 Esc返回"
-        )
         self.query_one("#plan-keys", Static).update(keys)
 
     def action_select_goal(self, step: int) -> None:
@@ -118,6 +146,12 @@ class PlanModal(ModalScreen[str | None]):
             self.dismiss("start")
         else:
             self._update_plan()
+
+    def action_review(self) -> None:
+        self.dismiss("review")
+
+    def action_resume(self) -> None:
+        self.dismiss("resume")
 
     def action_map(self) -> None:
         self.dismiss("map")

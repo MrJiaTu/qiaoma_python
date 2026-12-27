@@ -32,5 +32,5 @@ def reverse_list(head):
         nxt = cur.next
         cur.next = prev
         prev = cur
-        # cur 忘了前进
+        cur = cur.next  # 这条指针刚刚被改过
     return prev

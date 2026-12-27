@@ -1,0 +1,71 @@
+# 敲码开发手册
+
+[用户手册](guide.md) · [维护约定](../AGENTS.md) · [路线图](../TASKS.md) · [交接记录](../HANDOFF.md)
+
+敲码把题面、手册、提示和判题保留在本机。学习者亲手编写代码。新增功能先考虑断网时能否使用、旧进度能否读回，以及界面能否说清下一步。
+
+## 在 Windows 开始
+
+先用 `git status -sb` 和 `git branch -vv` 确认所在分支、上游和未提交改动。在已有开发分支上接着工作即可。另开任务可从合适的基线用 `git switch -c <分支名>`。有本地改动时先查清来源。远程只读检查用 `git ls-remote --heads --tags origin`。
+
+在仓库根目录用 PowerShell 运行。要求 CPython 3.10 及以上。以下命令无需激活虚拟环境或修改系统执行策略。第一次安装依赖需要网络，已准备好完整 wheel 目录时可使用 pip 的 `--no-index --find-links`。
+
+```powershell
+py -3 -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install -e ".[dev,release]"
+& $python -m pip check
+& $python -m qiaoma --version
+& $python -m qiaoma start --path ".\build\试用练习"
+& $python -m qiaoma -w ".\build\试用练习" doctor
+```
+
+开发和测试只需要 `.[dev]`。构建或验收 Python 包再安装 `release`。macOS 和 Linux 用 `python3 -m venv .venv`，之后用 `.venv/bin/python`。用户双击启动时，`start.py` 会维护单独的 `.qiaoma-run`。调试启动器可用 `py -3 start.py --version`，然后对同一个试用目录执行 `py -3 start.py -w ".\build\试用练习" doctor`，确认第二次复用已有环境。
+
+## 找到要改的地方
+
+| 入口 | 责任与约束 |
+| --- | --- |
+| [CLI](../qiaoma/cli.py)、[应用](../qiaoma/app.py) | 确认工作区，区分首次引导、直接续学和今日计划。显式目录无效应报错，避免回退到另一份学习数据 |
+| [清单](../qiaoma/core/manifest.py)、[工作区](../qiaoma/core/workspace.py) | 从内置课程复制缺失的题面和检查。手册与参考解答保留在包内。题号与课题编号须能作为普通文件名 |
+| [进度](../qiaoma/core/state.py)、[掌握度](../qiaoma/core/mastery.py)、[计划](../qiaoma/core/plan.py)、[路线](../qiaoma/core/pathway.py) | 共用解锁、首通、求助、打卡、排期与选题逻辑。时间相关测试传固定日期，保留未知字段和旧题号 |
+| [判题](../qiaoma/core/runner.py)、[复习](../qiaoma/core/review.py) | 在子进程中执行可信练习和检查。区分未完成、作答失败和环境异常。复习副本和读写固定文件的内置题使用临时目录 |
+| [练习页](../qiaoma/screens/exercise.py)、[组件](../qiaoma/widgets) | 编辑、自动检查、异步结果和下一题。慢检查返回时核对题号、编辑版本和磁盘内容。中文按终端列宽排版 |
+| [重置](../qiaoma/core/reset.py)、[备份](../qiaoma/core/backup.py)、[升级](../qiaoma/core/upgrade.py) | 先保存草稿，校验原件，再切换文件。恢复工作区只写新目录，课程升级只匹配历史原件 |
+
+### 进度写入
+
+用 `with state.edit() as current:` 在工作区锁内更新最新快照。把判题、等待输入等慢操作放在锁外。写入前检查已有内容，先写同目录临时文件，刷新到磁盘后再替换。保存成功才把变动同步到界面。不要修改完成记录来模拟没有发生过的学习行为。
+
+工作区的 `.qiaoma.lock` 是多进程共用的锁文件，正常退出后仍会保留。外部编辑器和同步软件不会遵守这把锁。处理冲突时应检查原始字节，特别是 UTF-8 BOM 和 CRLF。备份与恢复的范围、边界和操作见[用户手册](guide.md#备份和恢复)。
+
+### 新增或修订一道题
+
+1. 用稳定的课题编号和题号，在 [curriculum](../qiaoma/curriculum) 的 `exercises`、`checks`、`solutions` 下放置同名文件。同步 `info.toml` 中的难度、顺序与两级提示。新课题还需要在 `handbook.toml` 写入可独立运行的示例、输出与易错点。
+2. 题面说明使用中文，建议每行不超过 72 列。只留一行 `# 我还没做完`。保留标记时不执行，去掉标记后原题应能快速指出待修正的问题。不要把参考解答填进学员文件。
+3. 对变量或函数题可参考 [饭卡找零](../qiaoma/curriculum/checks/variables/variables01.py) 的 `_check_cases`。需验证状态变化、异常、顺序时可用 `with _check_cases.case("场景名"):`。按真实需求检查边界，允许等价实现，避免依赖机器速度。项目题验证单步出错时能否显示其余步骤的结果。
+4. 为误判保留最小提交样例和正确的另一种写法。内置文件读写题要检查工作目录隔离。子进程限时无法保护本机免受任意代码影响，只运行可信样例。
+5. 基于 v1.0.2 的这一轮课程调整，在审阅差异后运行 `python tools/check_upgrade.py --write-fingerprints` 生成原件摘要，再运行不带参数的验证。若要同步前一版预览的指纹，生成和验证两次命令都加 `--dev0-wheel dist/1.1.0.dev0/qiaoma-1.1.0.dev0-py3-none-any.whl`。该本地原件不入库，脚本先核对 SHA-256，再只读提取课程。没有原件时保留 `originals_dev0.py`。下一次正式发布后新增一代指纹并扩展历史验证，保留已有各代指纹。增加题数时同步维护课程数量、打包验收、测试和手册。
+
+## 回归测试
+
+在上面的 PowerShell 会话继续执行。测试用临时目录，手工试用也要显式选择试用目录。不要把真实进度、个人答题文件和 ZIP 备份提交到仓库。
+
+```powershell
+New-Item -ItemType Directory -Force build/maintenance | Out-Null
+& $python -X utf8 -m pytest -q --tb=short --durations=10 --junitxml=build/maintenance/tests.xml
+& $python -X utf8 tools/audit_curriculum.py --jobs 3 --json build/maintenance/audit.json --html build/maintenance/course-review.html
+& $python -X utf8 tools/check_upgrade.py
+git diff --check
+```
+
+- 先跑受影响的测试模块，交接前跑全量。请记录解释器、依赖版本、通过和跳过数量、失败用例及复现命令。普通 Windows 会话可能无法创建符号链接，目录联接另有独立测试。保留在 Linux 和 macOS 上的验证。
+- 题库脚本检查 293 套文件和题面，在独立副本对照原题、去标记、空文件和参考解答。对可从第一组字面量构造常量结果的题目，再提交写死的变量或函数返回值。检查场景名称须非空且在本题中唯一。离线报告可按关键词、课题和变更类型检索。详见[题库报告](course-audit.md)。
+- 历史升级脚本用本地 `git archive` 读取八个发布标签，不切换分支、不修改原工作区。需要带完整标签的克隆。仅有分发包时仍能运行 pytest 和题库检查。
+- 界面用 Textual Pilot 的 `run_test(size=(宽, 高))`。手动复核 32×16、40×16、80×24 和 120×30。操作新手引导、编辑器、F11、Ctrl+G、F7、F8、Ctrl+B 备份、F3 校验和 F6 恢复、外部编辑冲突和失败后重试。实际终端和字体仍需人工体验。
+
+## 性能和交付
+
+关闭其他测试、打包任务后执行 `python -X utf8 tools/benchmark.py --runs 7`。它使用全新的临时工作区和子进程，先预热一次，再给出各项中位数，单位为毫秒。版本、续学和计划包含进程启动，首屏从导入应用到 80×24 的计划弹窗首次空闲。选题每轮执行 100 次取均值。重复初始化只测已有工作区。请在同机同环境对比，避免将单次数字设成跨平台门槛。
+
+交付前按 [Python 包验收](pypi-release.md#在本地复核) 和 [Windows 免安装版](distribution.md#构建-windows-x64-版) 构建。先验证 wheel 和源码包，再用同一份 wheel 构建 Windows ZIP。开发预览包只用于本地验收。推送、签名请求和公开发布均须另行确认。

@@ -1,6 +1,9 @@
 """共享测试夹具：在临时目录中构造一个迷你课程工作区。"""
+
 from __future__ import annotations
 
+import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -88,3 +91,36 @@ def make_workspace(root: Path) -> Path:
 @pytest.fixture
 def workspace(tmp_path: Path) -> Path:
     return make_workspace(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def finish_windows_timers(request):
+    """旧版 pytest-asyncio 直接关闭 event_loop，Windows 的计时器取消仍要等线程返回。"""
+    if os.name != "nt" or "event_loop" not in request.fixturenames:
+        yield
+        return
+    loop = request.getfixturevalue("event_loop")
+    yield
+    if not loop.is_closed() and (pending := asyncio.all_tasks(loop)):
+        # 正常退出时 asyncio.run 会完成收尾。这里等待实际结束，不吞掉未停止的任务。
+        _, remaining = loop.run_until_complete(asyncio.wait(pending, timeout=2))
+        assert not remaining, f"界面退出后仍有任务在运行 {remaining}"
+
+
+@pytest.fixture
+def directory_link():
+    """Windows 目录联接无需符号链接特权，其他系统验证目录符号链接。"""
+
+    def make_link(link: Path, target: Path):
+        if os.name == "nt":
+            import _winapi
+
+            try:
+                _winapi.CreateJunction(str(target), str(link))
+            except PermissionError:
+                pytest.skip("当前 Windows 进程没有创建目录联接的权限")
+        else:
+            link.symlink_to(target, target_is_directory=True)
+        assert link.resolve() == target.resolve()
+
+    return make_link

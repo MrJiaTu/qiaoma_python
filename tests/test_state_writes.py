@@ -1,5 +1,6 @@
 """不同命令或窗口写入同一学习目录时，使用同一份最新记录。"""
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -71,6 +72,39 @@ def test_stale_direct_save_does_not_replace_newer_progress(workspace):
     with pytest.raises(ValueError, match="其他窗口"):
         stale.save()
     assert State.load(workspace).completed == {"variables01"}
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_external_save_while_flushing_progress_is_not_overwritten(
+    workspace, monkeypatch, existing
+):
+    path = workspace / "state.json"
+    if existing:
+        path.write_bytes(b'{"completed":["variables01"]}')
+    state = State.load(workspace)
+    saved = b'{"completed":["strings01"],"updated_elsewhere":true}'
+    fsync = os.fsync
+
+    def save_in_another_program(fd):
+        fsync(fd)
+        path.write_bytes(saved)
+
+    monkeypatch.setattr(os, "fsync", save_in_another_program)
+    with pytest.raises(ValueError, match="其他窗口"), state.edit() as editing:
+        editing.mark_done("variables02")
+    assert path.read_bytes() == saved
+    assert "variables02" not in state.completed
+
+
+def test_missing_live_progress_does_not_start_over(workspace):
+    state = State.load(workspace)
+    state.mark_done("variables01")
+    state.save()
+    path = workspace / "state.json"
+    path.rename(workspace / "saved.json")
+    with pytest.raises(ValueError, match="移走"), state.edit() as current:
+        current.toggle_favorite("strings01")
+    assert not path.exists() and state.completed == {"variables01"}
 
 
 async def test_failed_progress_write_keeps_editor_and_allows_retry(

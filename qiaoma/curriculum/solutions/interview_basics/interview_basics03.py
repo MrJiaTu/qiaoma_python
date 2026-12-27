@@ -3,4 +3,4 @@ b = [1, 2, 3]
 c = a
 
 value_equal = a == b
-identity_equal = a is not c
+identity_equal = a is b

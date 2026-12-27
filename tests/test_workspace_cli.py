@@ -15,6 +15,63 @@ from qiaoma.core.manifest import load_manifest
 from qiaoma.core.state import State
 
 
+@pytest.mark.parametrize("abbreviation", ["--y", "--ye"])
+@pytest.mark.parametrize("parts", [["reset", "variables01"], ["recover"]])
+def test_confirmation_cannot_be_abbreviated(workspace, parts, abbreviation, capsys):
+    answer = workspace / "exercises/variables/variables01.py"
+    answer.write_bytes(b"my_answer = True\n")
+    progress = workspace / "state.json"
+    progress.write_bytes(b'{"completed":["variables01"]}')
+    if parts == ["recover"]:
+        (workspace / ".qiaoma-state.previous.json").write_bytes(progress.read_bytes())
+        progress.write_bytes(b"{")
+    before = progress.read_bytes()
+    with pytest.raises(SystemExit) as error:
+        main(["-w", str(workspace), *parts, abbreviation])
+    assert error.value.code == 2
+    assert "--yes" in capsys.readouterr().err
+    assert answer.read_bytes() == b"my_answer = True\n"
+    assert progress.read_bytes() == before
+    assert not (workspace / "drafts").exists()
+    assert not list(workspace.glob("state-damaged-*"))
+
+
+@pytest.mark.parametrize("parts", [[], ["backup"], ["restore"], ["review"]])
+def test_cli_help_is_readable_in_chinese(parts, capsys):
+    with pytest.raises(SystemExit) as done:
+        main([*parts, "--help"])
+    assert done.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法" in help_text and "选项" in help_text and "显示帮助" in help_text
+    assert help_text.splitlines()[0].count("用法") == 1
+    assert "show this help" not in help_text
+    if not parts:
+        assert "学习命令" in help_text and "查看版本" in help_text
+        assert "{start,tour" not in help_text
+
+
+@pytest.mark.parametrize(
+    "args,detail",
+    [
+        (["backup"], "--output"),
+        (["run"], "题号"),
+        (["start", "--path"], "--path"),
+        (["plan", "--new", "四"], "整数"),
+        (["review", "today"], "due"),
+        (["hint", "variables01", "--all", "--level", "1"], "不能同时"),
+        (["next", "-w", "学"], "子命令之前"),
+        (["next", ""], "空参数"),
+    ],
+)
+def test_cli_errors_explain_how_to_retry(args, detail, capsys):
+    with pytest.raises(SystemExit) as error:
+        main(args)
+    assert error.value.code == 2
+    message = capsys.readouterr().err
+    assert detail in message and "--help" in message and "用法" in message
+    assert "qiaoma qiaoma" not in message
+
+
 @pytest.mark.parametrize(
     "parts",
     [
@@ -117,6 +174,22 @@ def test_module_command_keeps_python(monkeypatch):
     assert commands.command("next") == "python -m qiaoma next"
 
 
+def test_redirected_plan_keeps_width_without_opening_a_console(
+    workspace, capsys, monkeypatch
+):
+    from rich.cells import cell_len
+
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.setenv("COLUMNS", "40")
+    monkeypatch.setattr("qiaoma.cli.get_console", lambda: pytest.fail("无需打开控制台"))
+    main(["-w", str(workspace), "plan"])
+    text = capsys.readouterr().out
+    body, command_line = text.rstrip().rsplit("\n", 1)
+    assert "今日学习计划" in body and "variables01" in body
+    assert all(cell_len(line) <= 40 for line in body.splitlines())
+    assert "plan --start" in command_line and "\x1b" not in text
+
+
 def test_due_after_rechecking_saved_answer(workspace, capsys):
     state = State.load(workspace)
     state.record_result("variables01", "passed", today=date.today() - timedelta(days=2))
@@ -143,3 +216,64 @@ def test_cli_reset_does_not_replace_edits_made_during_confirmation(
         main(["-w", str(workspace), "reset", "variables01"])
     assert result.value.code == 1
     assert path.read_bytes() == b"# new answer"
+
+
+def test_cli_reset_keeps_file_created_during_confirmation(workspace, monkeypatch):
+    path = load_manifest(workspace).exercise("variables01").path(workspace)
+    path.rename(workspace / "previous")
+
+    def save_as(prompt):
+        path.write_bytes(b"# editor just saved")
+        return "yes"
+
+    monkeypatch.setattr("builtins.input", save_as)
+    with pytest.raises(SystemExit) as result:
+        main(["-w", str(workspace), "reset", "variables01"])
+    assert result.value.code == 1
+    assert path.read_bytes() == b"# editor just saved"
+
+
+def test_cli_reset_mentions_saved_draft(workspace, capsys):
+    path = load_manifest(workspace).exercise("variables01").path(workspace)
+    before = path.read_bytes()
+    main(["-w", str(workspace), "reset", "variables01", "--yes"])
+    assert "drafts" in capsys.readouterr().out
+    (saved,) = (workspace / "drafts").iterdir()
+    assert saved.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["next"],
+        ["-w", ".", "favorite", "variables01"],
+        ["start", "--path", "."],
+        ["init", "--path", "新目录"],
+    ],
+)
+def test_bundled_course_cannot_be_selected_as_a_student_workspace(
+    workspace, monkeypatch, command, capsys
+):
+    from qiaoma.core import workspace as paths
+
+    monkeypatch.setattr(paths, "packaged_curriculum", lambda: workspace)
+    monkeypatch.chdir(workspace)
+    before = {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+    with pytest.raises(SystemExit) as error:
+        main(command)
+    assert error.value.code == 1 and "内置课程" in capsys.readouterr().out
+    assert {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
+
+
+def test_redirected_start_reports_broken_state_instead_of_claiming_ready(
+    workspace, monkeypatch, capsys
+):
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    path = workspace / "state.json"
+    path.write_bytes(b"{")
+    with pytest.raises(SystemExit) as error:
+        main(["start", "--path", str(workspace)])
+    output = capsys.readouterr().out
+    assert error.value.code == 1 and "已就绪" not in output
+    assert "recover" in output and "doctor" in output
+    assert path.read_bytes() == b"{"

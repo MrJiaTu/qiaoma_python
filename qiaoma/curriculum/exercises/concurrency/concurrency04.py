@@ -18,7 +18,8 @@ taken = []
 
 def consume():
     while not q.empty():
-        taken.append(q.qsize())  # 取的是队列长度不是订单
+        order = q.get_nowait()
+        taken.append(q.qsize())  # 取出来的是订单，记录的却是剩余数量
 
 t = threading.Thread(target=consume)
 t.start()

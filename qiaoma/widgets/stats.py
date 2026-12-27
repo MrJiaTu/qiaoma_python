@@ -5,6 +5,7 @@ from __future__ import annotations
 from shutil import get_terminal_size
 from typing import TYPE_CHECKING
 
+from rich import get_console
 from rich.cells import cell_len
 from rich.text import Text
 
@@ -25,6 +26,13 @@ _MUTED = "#a2b8d2"
 _BAR = " ▁▂▃▄▅▆▇█"
 
 
+def _fit(view: Text, width: int) -> Text:
+    """数字很大或自定义课题名过长时，仍按真实终端列宽折行。"""
+    if all(cell_len(line) <= width for line in view.plain.splitlines()):
+        return view
+    return Text("\n").join(view.wrap(get_console(), max(1, width), overflow="fold"))
+
+
 def _week_chart(stats: LearningStats, width: int) -> Text:
     """按检查次数绘制七列。每列至少容纳两个汉字，今天总在最右侧。"""
     week = stats.recent
@@ -34,10 +42,11 @@ def _week_chart(stats: LearningStats, width: int) -> Text:
     chart.append("近 7 天  ", f"bold {_BLUE}")
     chart.append(f"{week[0][0]:%m/%d} — {week[-1][0]:%m/%d}", _MUTED)
     label = f"共 {sum(counts)} 次检查" if width >= 54 else f"共 {sum(counts)} 次"
-    chart.append(" " * max(2, width - chart.cell_len - cell_len(label)))
+    space = width - chart.cell_len - cell_len(label)
+    chart.append(" " * space if space >= 1 else "\n")
     chart.append(label + "\n", "bold")
 
-    col = width // 7
+    col = max(3, width // 7)
     if peak:
         for count in counts:
             chart.append(str(count).center(col), "bold" if count else _MUTED)
@@ -53,11 +62,15 @@ def _week_chart(stats: LearningStats, width: int) -> Text:
                 chart.append(mark.center(col), color if height else _MUTED)
             chart.append("\n")
     else:
-        chart.append("\n完成一次检查，就能记录今天的学习。\n", _MUTED)
+        chart.append("\n完成一次检查即可打卡。\n", _MUTED)
         chart.append(("─" * (col - 2)).center(col) * 7 + "\n", _MUTED)
     for i, (day, _) in enumerate(week):
-        label = "今天" if i == 6 else "周" + "一二三四五六日"[day.weekday()]
-        chart.append(label.center(col - 2), f"bold {_TEAL}" if i == 6 else _MUTED)
+        day_name = "一二三四五六日"[day.weekday()]
+        if col < 5:
+            label = ("今" if i == 6 else day_name).center(col - 1)
+        else:
+            label = ("今天" if i == 6 else "周" + day_name).center(col - 2)
+        chart.append(label, f"bold {_TEAL}" if i == 6 else _MUTED)
     return chart
 
 
@@ -65,7 +78,7 @@ def format_stats(stats: LearningStats, *, width: int | None = None) -> Text:
     """按可用列数安排统计与活动图，窄屏上压缩间距。"""
     width = min(63, width if width is not None else get_terminal_size().columns)
     narrow = width < 54
-    gap = "  " if narrow else "      "
+    gap = " " if width < 39 else "  " if narrow else "      "
     view = Text()
     view.append("学习统计", "bold")
     view.append(" " * max(2, width - 20))
@@ -103,7 +116,7 @@ def format_stats(stats: LearningStats, *, width: int | None = None) -> Text:
     if stats.next_goal:
         view.append("\n目标  ", f"bold {_BLUE}")
         view.append(stats.next_goal)
-    return view
+    return _fit(view, width)
 
 
 def _heatmap(report: LearningReport, width: int) -> Text:
@@ -113,7 +126,8 @@ def _heatmap(report: LearningReport, width: int) -> Text:
     view = Text("近 30 天热力图  ", f"bold {_BLUE}")
     view.append(f"{days[0][0]:%m/%d} — {days[-1][0]:%m/%d}", _MUTED)
     label = f"活跃 {active} 天"
-    view.append(" " * max(1, width - view.cell_len - cell_len(label)))
+    space = width - view.cell_len - cell_len(label)
+    view.append(" " * space if space >= 1 else "\n")
     view.append(label + "\n", "bold")
     levels = (
         ("·", _MUTED, "0"),
@@ -123,7 +137,9 @@ def _heatmap(report: LearningReport, width: int) -> Text:
         ("█", _TEAL, "10+"),
     )
     for i, (_, count) in enumerate(days):
-        if i and (width >= 59 or i % 5 == 0):
+        if width < 35 and i == 15:
+            view.append("\n")
+        elif i and (width >= 59 or 29 <= width < 35 or i % 5 == 0):
             view.append(" ")
         level = sum(count >= threshold for threshold in (1, 2, 5, 10))
         mark, color, _ = levels[level]
@@ -131,13 +147,24 @@ def _heatmap(report: LearningReport, width: int) -> Text:
     view.append("\n")
     for mark, color, label in levels:
         view.append(mark, color)
-        view.append(f" {label}  ", _MUTED)
-    view.append("次检查", _MUTED)
+        view.append(f" {label} " if width < 40 else f" {label}  ", _MUTED)
+    if width >= 34:
+        view.append("次检查", _MUTED)
     return view
 
 
 def _topic_table(report: LearningReport, width: int) -> Text:
     # 窄屏保留所有数字，省去进度条。
+    if width < 36:
+        view = Text("课题掌握度", f"bold {_BLUE}")
+        for topic in report.topics:
+            view.append("\n" + topic.name, "bold" if topic.completed else _MUTED)
+            ratio = topic.mastered / topic.total
+            view.append(
+                f"\n完成 {topic.completed}/{topic.total}  掌握 {topic.mastered}  {ratio:.0%}",
+                _TEAL,
+            )
+        return view
     bar = 12 if width >= 54 else 0
     columns = "   完成   掌握   掌握率"
     name_width = max(10, width - cell_len(columns) - bar)
@@ -169,11 +196,13 @@ def render_report(report: LearningReport, *, width: int) -> Text:
     view.append("独立完成率  ", f"bold {_TEAL}")
     view.append(report.independent_rate, "bold")
     if report.tracked:
-        view.append(f"  首通未求助 {report.independent}/{report.tracked} 题", _MUTED)
+        gap = "\n" if width < 42 else "  "
+        view.append(f"{gap}首通未求助 {report.independent}/{report.tracked} 题", _MUTED)
     else:
         view.append("  暂无首通记录", _MUTED)
+    gap = "\n" if width < 38 else "    "
     view.append(
-        f"\n查看提示 {report.hints} 次    查看参考解答 {report.references} 次\n\n"
+        f"\n查看提示 {report.hints} 次{gap}查看参考解答 {report.references} 次\n\n"
     )
     view.append(_heatmap(report, width))
     view.append("\n\n薄弱课题  ", f"bold {_GOLD}")
@@ -188,13 +217,13 @@ def render_report(report: LearningReport, *, width: int) -> Text:
                 max(6, width - cell_len(label) - 4), overflow="ellipsis", pad=True
             )
             view.append(name)
-            view.append(" " + label, _MUTED)
+            view.append(("\n   " if width < 36 else " ") + label, _MUTED)
     else:
         view.append("还没有错题记录", _MUTED)
     if report.topics:
         view.append("\n\n")
         view.append(_topic_table(report, width))
-    return view
+    return _fit(view, width)
 
 
 def format_report(

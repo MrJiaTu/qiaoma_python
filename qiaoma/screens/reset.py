@@ -37,7 +37,10 @@ class ResetModal(ModalScreen[bool]):
         with VerticalScroll():
             message = Text("恢复初始题面？", "bold #ffc474")
             message.append(f"  {self.exercise_id}.py\n\n", "#a2b8d2")
-            message.append("这会覆盖你写的代码，通关记录会保留。\n\n", "#ecf3ff")
+            message.append(
+                "将替换当前代码，通关记录保留。\n修改过的代码会先保存到 drafts 文件夹。\n\n",
+                "#ecf3ff",
+            )
             message.append(" Enter / Esc 取消 ", "bold #0b1322 on #53dfc2")
             message.append("   Y 确认重置", "bold #ffb28e")
             yield Static(message)

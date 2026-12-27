@@ -1,4 +1,5 @@
 """仅替换 v0.6.0 原版判题文件。"""
+
 from pathlib import Path
 
 import pytest
@@ -97,6 +98,15 @@ def test_skip_linked_paths(old_workspace, relative, tmp_path):
     main(["-w", str(old_workspace), "update-checks"])
     assert link.is_symlink()
     assert target.read_bytes() == original
+
+
+def test_upgrade_checks_skips_linked_folder(old_workspace, tmp_path, directory_link):
+    folder = old_workspace / "checks/strings"
+    outside = folder.rename(tmp_path / "outside")
+    before = (outside / "strings10.py").read_bytes()
+    directory_link(folder, outside)
+    main(["-w", str(old_workspace), "update-checks"])
+    assert (outside / "strings10.py").read_bytes() == before
 
 
 def test_write_failure_does_not_truncate_or_leave_temp(old_workspace, monkeypatch):

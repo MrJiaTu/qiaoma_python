@@ -5,9 +5,20 @@ from rich.text import Text
 from ..core.runner import CheckResult
 
 
-def format_cases(result: CheckResult) -> Text:
+def format_cases(result: CheckResult, *, width: int = 80) -> Text:
+    """按完整场景换行，先展示失败项，图标和名称放在同一行。"""
     line = Text(result.case_summary, style="bold")
-    for case in result.cases:
+    used = line.cell_len
+    for case in sorted(result.cases, key=lambda case: case.passed):
         icon, color = ("✓", "#53dfc2") if case.passed else ("×", "#ff8e9e")
-        line.append(f"   {icon} {case.name}", color)
+        label = Text(f"{icon} {' '.join(case.name.split())}", color)
+        label.truncate(max(1, width), overflow="ellipsis")
+        if used + 3 + label.cell_len > width:
+            line.append("\n")
+            used = 0
+        else:
+            line.append("   ")
+            used += 3
+        line.append_text(label)
+        used += label.cell_len
     return line

@@ -5,6 +5,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from textual.widgets import Input, Static
+
 import qiaoma
 from qiaoma.app import QiaomaApp
 from qiaoma.core.manifest import load_manifest, reference_code
@@ -26,13 +28,58 @@ async def capture(path: Path) -> None:
         await pilot.press("enter", "*", "f12", "enter")
         if isinstance(app.screen, WelcomeModal):
             raise TypeError("Cannot finish the welcome exercise")
+        await pilot.resize_terminal(40, 16)
+        await pilot.press("f11")
+        if not app.screen.query("#key-guide"):
+            raise TypeError("Keyboard guide missing")
+        await pilot.press("escape", "ctrl+g", "f8")
+        if app.screen.exercise_id != "variables01":
+            raise TypeError("Cannot resume the first exercise")
+        editor = app.screen
+        await pilot.resize_terminal(32, 16)
+        await pilot.press("ctrl+b")
+        archive = Path.home() / "界面 备份.zip"
+        app.screen.query_one(Input).value = str(archive)
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        if not archive.is_file() or "已备份" not in str(
+            app.screen.query_one("#archive-message", Static).render()
+        ):
+            raise RuntimeError("免安装版无法从编辑器备份")
+        await pilot.press("f3", "enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        if "校验通过" not in str(
+            app.screen.query_one("#archive-message", Static).render()
+        ):
+            raise RuntimeError("免安装版无法预览新建的备份")
+        restored = Path.home() / "界面 恢复"
+        app.screen.query_one(Input).value = str(restored)
+        await pilot.press("enter")
+        if restored.exists():
+            raise RuntimeError("未按 F6 时已恢复备份")
+        await pilot.press("f6")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.press("escape")
+        if app.screen is not editor or not editor.editor.has_focus:
+            raise RuntimeError("恢复完成后无法返回原编辑器")
+        for name in ("info.toml", "exercises/variables/variables01.py"):
+            if (restored / name).read_bytes() != (app.workspace / name).read_bytes():
+                raise RuntimeError(f"界面恢复时原始文件发生变化 {name}")
+        print("32×16 编辑器备份、预览、确认恢复和返回均通过。")
 
 
 def check(exercise) -> None:
     result = run_check(
         packaged_curriculum(), exercise, timeout=20, draft=reference_code(exercise)
     )
-    if not result.passed:
+    if (
+        not result.passed
+        or not result.cases
+        or not all(case.passed for case in result.cases)
+    ):
         raise RuntimeError(f"{exercise.id}: {result.message}")
 
 
@@ -40,8 +87,14 @@ if __name__ == "__main__":
     runtime = Path(sys.executable).resolve().parent
     if not Path(qiaoma.__file__).resolve().is_relative_to(runtime):
         raise RuntimeError(f"Unexpected package location: {qiaoma.__file__}")
+    if not sys.flags.isolated or any(
+        not Path(entry).resolve().is_relative_to(runtime) for entry in sys.path
+    ):
+        raise RuntimeError("免安装版加载了运行目录以外的 Python 路径")
     asyncio.run(capture(Path(sys.argv[1])))
     course = load_manifest(packaged_curriculum())
+    if len(course.exercises) != 293:
+        raise RuntimeError("免安装包题目数量异常")
     with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(check, course.exercises))
     print(f"Passed all {len(course.exercises)} bundled solutions.")

@@ -1,23 +1,23 @@
-import threading as _threading
-from runpy import run_path as _run_path
+from threading import Thread as _Thread
 from unittest.mock import patch as _patch
 
-assert done == ["完成"], f"线程应执行一次任务：{done}"
+with _check_cases.case("一次下载"):
+    assert done == ["完成"], "下载完成后记录一次。"
 
-# 再跑一遍，这次跳过工作线程的任务，确认“完成”确实来自该线程。
-_started = []
-_start = _threading.Thread.start
+with _check_cases.case("工作线程负责下载"):
+    _started = []
+    _original_start = _Thread.start
 
+    def _skip_work(thread):
+        _started.append(thread)
+        thread.run = lambda: None
+        _original_start(thread)
 
-def _skip_work(thread):
-    _started.append(thread)
-    thread.run = lambda: None
-    _start(thread)
+    with _patch.object(_Thread, "start", _skip_work):
+        _trial = _check_cases.replay()
+    assert len(_started) == 1 and _trial.get("done") == [], (
+        "把下载函数交给线程，用 start 启动，不要在主线程直接执行下载。"
+    )
 
-
-with _patch.object(_threading.Thread, "start", _skip_work):
-    _trial = _run_path("exercises/concurrency/concurrency01.py", run_name=__name__)
-
-assert len(_started) == 1 and _trial.get("done") == [], (
-    "请用 start 启动一个线程，让下载任务在线程中记录完成。"
-)
+with _check_cases.case("主线程等到下载完成"):
+    assert _check_cases.replay_threads(1)["done"] == ["完成"], "请等下载结束再退出。"

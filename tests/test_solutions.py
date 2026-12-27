@@ -23,6 +23,12 @@ def test_reference_solutions_pass_all_checks(tmp_path: Path):
         )
         result = run_check(workspace, exercise, timeout=15)
         assert result.passed, f"{exercise.id} 参考解答未通过：{result.message}"
+        names = [case.name.strip() for case in result.cases]
+        assert names and all(names) and len(names) == len(set(names)), (
+            exercise.id,
+            names,
+        )
+        assert all(case.passed for case in result.cases), exercise.id
 
 
 def test_every_exercise_has_solution(tmp_path: Path):

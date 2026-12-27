@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import ast
 import json
-import math
+import os
 import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -26,11 +27,29 @@ _RESULT_PREFIX = "\nQIAOMA_RESULT:"
 
 def has_not_done_marker(source: str) -> bool:
     """标记必须是形如 ``# 我还没做完`` 的注释行，题面注释中提到不算。"""
-    for line in source.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("#") and NOT_DONE_MARKER in stripped:
-            return True
-    return False
+    if NOT_DONE_MARKER not in source:
+        return False
+    import tokenize
+    from io import StringIO
+
+    # 粘贴的草稿也可能带有 BOM 或使用旧式回车换行，与文件读取保持一致。
+    source = source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    rows = {
+        number
+        for number, line in enumerate(source.split("\n"), 1)
+        if line.lstrip().startswith("#")
+        and line.lstrip()[1:].strip() == NOT_DONE_MARKER
+    }
+    if not rows:
+        return False
+    try:
+        return any(
+            token.type == tokenize.COMMENT and token.start[0] in rows
+            for token in tokenize.generate_tokens(StringIO(source).readline)
+        )
+    except (tokenize.TokenError, SyntaxError):
+        # 代码还在输入，语法暂不完整时仍保留原有的防误运行行为。
+        return True
 
 
 @dataclass(frozen=True)
@@ -120,7 +139,7 @@ def _replay(
     env = {"__name__": "__qiaoma__"}
     for stmt in tree.body:
         body.append(stmt)
-        if isinstance(stmt, ast.FunctionDef):
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             names = {stmt.name}
         elif isinstance(stmt, (ast.Assign, ast.AnnAssign)) and stmt.value is not None:
             targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
@@ -150,24 +169,33 @@ def _replay(
 
 
 def _matches(value: Any, expected: Any, tolerance: float) -> bool:
-    if isinstance(expected, tuple):
+    if isinstance(expected, (list, tuple)):
         return (
-            isinstance(value, tuple)
+            isinstance(value, type(expected))
             and len(value) == len(expected)
             and all(
                 _matches(item, target, tolerance)
                 for item, target in zip(value, expected)
             )
         )
+    if isinstance(expected, dict):
+        return (
+            isinstance(value, dict)
+            and value.keys() == expected.keys()
+            and all(
+                _matches(value[key], target, tolerance)
+                for key, target in expected.items()
+            )
+        )
     if isinstance(expected, bool):
         return value is expected
     if isinstance(expected, (int, float)):
         # bool 是 int 的子类，但 True 不应通过「人数为 1」之类的检查。
-        return (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isclose(value, expected, abs_tol=tolerance, rel_tol=0)
-        )
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        if isinstance(expected, int) and isinstance(value, int):
+            return value == expected
+        return abs(value - expected) <= tolerance
     return value == expected
 
 
@@ -235,6 +263,68 @@ class _CaseChecks:
             patch.object(Path, "open", open_sample),
         ):
             return self.replay()
+
+    def replay_clock(self, duration: float) -> dict[str, Any]:
+        """把题面里的 sleep 变为可控的虚拟时间，避免依赖操作系统的调度精度。"""
+        import time
+        from contextlib import ExitStack
+        from unittest.mock import patch
+
+        now = 10.0
+
+        def advance(seconds):
+            nonlocal now
+            now += duration
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(time, "sleep", advance))
+            for name in ("time", "monotonic", "perf_counter"):
+                stack.enter_context(patch.object(time, name, lambda: now))
+                stack.enter_context(
+                    patch.object(time, name + "_ns", lambda: round(now * 1e9))
+                )
+            return self.replay()
+
+    def replay_threads(self, count: int) -> dict[str, Any]:
+        """模拟慢任务。首次限时 join 尚未完成，继续等待才交付结果。"""
+        from threading import Thread, current_thread, main_thread
+        from unittest.mock import patch
+
+        started = set()
+        timed_out = set()
+        finished = set()
+        polls: dict = {}
+
+        def start(thread):
+            assert thread not in started, "每个线程只能启动一次。"
+            started.add(thread)
+
+        def join(thread, timeout=None):
+            assert current_thread() is main_thread(), "请在主线程中等待。"
+            assert thread in started, "先启动线程，再等待它完成。"
+            if thread in finished:
+                return
+            if timeout is not None and thread not in timed_out:
+                timed_out.add(thread)
+                return
+            thread.run()
+            finished.add(thread)
+
+        def is_alive(thread):
+            polls[thread] = polls.get(thread, 0) + 1
+            assert polls[thread] <= 100, "不要空转轮询线程，请使用 join 等待任务完成。"
+            return thread in started and thread not in finished
+
+        with (
+            patch.object(Thread, "start", start),
+            patch.object(Thread, "join", join),
+            patch.object(Thread, "is_alive", is_alive),
+        ):
+            trial = self.replay()
+        assert len(started) == count and started == finished, (
+            "请逐个 join，等待所有工作线程完成。限时等待返回时，任务可能仍在运行。"
+        )
+        return trial
 
     def _evaluate(
         self,
@@ -304,8 +394,13 @@ def _check_linear(function, args: tuple, advice: str):
 
 def _execute(exercise_path: str, check_path: str) -> CheckResult:
     """只在隔离的子进程里运行，学员代码和检查共享命名空间。"""
-    namespace: dict[str, Any] = {"__name__": "__qiaoma__"}
-    for path in (exercise_path, check_path):
+    # 为 dataclass 和推迟求值的类型注解提供与普通模块一致的命名空间。
+    module = ModuleType("__qiaoma__")
+    sys.modules[module.__name__] = module
+    namespace = vars(module)
+    programs = {}
+    # 先校验检查文件，防止空文件直接判通过或坏检查导致错误打卡。
+    for path in (check_path, exercise_path):
         try:
             source = Path(path).read_text(encoding="utf-8-sig")
         except UnicodeDecodeError:
@@ -320,22 +415,35 @@ def _execute(exercise_path: str, check_path: str) -> CheckResult:
                 "failed", "判题出错：无法读取题目或检查文件。", internal_error=True
             )
         try:
+            if path == check_path and not any(
+                not (
+                    isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                )
+                and not isinstance(node, ast.Pass)
+                for node in ast.parse(source, path).body
+            ):
+                return CheckResult(
+                    "failed", "判题出错：检查文件没有有效检查。", internal_error=True
+                )
             # 不让运行器的 future annotations 改变学员代码（例如 dataclass）的语义。
-            code = compile(source, path, "exec", dont_inherit=True)
+            programs[path] = compile(source, path, "exec", dont_inherit=True)
+            if path == exercise_path:
+                answer = source
         except SyntaxError as error:
             if path == check_path:
                 return CheckResult(
                     "failed", "判题出错：无法解析检查文件。", internal_error=True
                 )
             return CheckResult("failed", _feedback(error, exercise_path))
+    for path in (exercise_path, check_path):
         try:
             # 判题需要在同一子进程中依次运行本地练习和检查。只使用可信工作区。
-            exec(code, namespace)  # noqa: S102
+            exec(programs[path], namespace)  # noqa: S102
         # 学员代码可以抛出自定义异常，统一转成判题反馈。
         except (Exception, SystemExit, KeyboardInterrupt) as error:  # noqa: BLE001
             return CheckResult("failed", _feedback(error, exercise_path))
         if path == exercise_path:
-            checks = _CaseChecks(exercise_path, source, namespace)
+            checks = _CaseChecks(exercise_path, answer, namespace)
             namespace["_check_cases"] = checks
             namespace["_check_linear"] = _check_linear
     if checks.failure:
@@ -389,14 +497,16 @@ def _run_check(
         "context05",
         "context07",
     }
-    if draft is None:
-        if not uses_files or not has_reference(exercise):
-            return _run_child(workspace, exercise, timeout)
-    elif not has_reference(exercise):
-        return CheckResult("failed", "该练习没有内置题面。", internal_error=True)
+    if draft is None and (not uses_files or not has_reference(exercise)):
+        return _run_child(workspace, exercise, timeout)
 
     from shutil import copyfile
     from tempfile import TemporaryDirectory
+
+    from .workspace import portable_name
+
+    if not all(map(portable_name, (exercise.topic, exercise.id))):
+        return CheckResult("failed", "练习编号无效。", internal_error=True)
 
     # 检查脚本可能相对 cwd 再次访问题面，保留两个文件在工作区的原始布局。
     with TemporaryDirectory(prefix="qiaoma-check-") as folder:
@@ -405,7 +515,8 @@ def _run_check(
         check = exercise.check_path(root)
         target.parent.mkdir(parents=True)
         check.parent.mkdir(parents=True)
-        target.write_text(source, encoding="utf-8")
+        # 避免 Windows 再次转换 CRLF，导致错误位置多算空行。
+        target.write_bytes(source.encode("utf-8"))
         copyfile(exercise.check_path(workspace), check)
         return _run_child(root, exercise, timeout)
 
@@ -450,5 +561,9 @@ def _run_child(workspace: Path, exercise: Exercise, timeout: float) -> CheckResu
 
 
 if __name__ == "__main__":
-    result = _execute(sys.argv[1], sys.argv[2])
+    # 练习中的日志与警告不进入判题协议，避免循环打印占满父进程内存。
+    with open(os.devnull, "w", encoding="utf-8") as sink:
+        sys.stderr = sink
+        result = _execute(sys.argv[1], sys.argv[2])
+        sys.stderr = sys.__stderr__
     print(_RESULT_PREFIX + json.dumps(asdict(result)), file=sys.__stderr__)

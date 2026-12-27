@@ -16,7 +16,7 @@ from .. import __version__
 from .handbook import handbook
 from .manifest import Exercise, Manifest, load_manifest
 from .runner import run_check
-from .state import State
+from .state import PREVIOUS_STATE, State
 from .workspace import packaged_curriculum
 
 # 自检不能把解码错误、异常中的文件内容或用户路径带入报告。
@@ -87,27 +87,6 @@ def _environment(report: _Report, encoding: str) -> None:
             report.row("终端显示", detail)
 
 
-def _manifest(root: Path) -> Manifest:
-    course = load_manifest(root)
-    topics = {t.id for t in course.topics}
-    ids = {e.id for e in course.exercises}
-    if (
-        not ids
-        or len(ids) != len(course.exercises)
-        or len(topics) != len(course.topics)
-        or {e.topic for e in course.exercises} != topics
-        or any(
-            not isinstance(key, str)
-            or not key
-            or key in {".", ".."}
-            or any(char in key for char in "/\\:")
-            for key in ids | topics
-        )
-    ):
-        raise ValueError("课程编号缺失或重复")
-    return course
-
-
 def _files_available(root: Path, course: Manifest, *, bundled: bool) -> bool:
     for ex in course.exercises:
         paths = [ex.path(root), ex.check_path(root)]
@@ -123,7 +102,7 @@ def _files_available(root: Path, course: Manifest, *, bundled: bool) -> bool:
 def _course(report: _Report) -> None:
     root = packaged_curriculum()
     try:
-        course = _manifest(root)
+        course = load_manifest(root)
         complete = _files_available(root, course, bundled=True) and set(handbook()) == {
             t.id for t in course.topics
         }
@@ -163,7 +142,7 @@ def _judge(report: _Report) -> None:
 
 def _workspace(report: _Report, root: Path, *, show_commands: bool) -> None:
     try:
-        course = _manifest(root)
+        course = load_manifest(root)
     except _DATA_ERRORS:
         report.row(
             "学习目录",
@@ -193,7 +172,13 @@ def _workspace(report: _Report, root: Path, *, show_commands: bool) -> None:
         state.stats(course)
         recorded = (root / "state.json").exists()
     except _DATA_ERRORS:
-        report.row("学习进度", "无法读取 state.json，请保留原文件并从备份恢复。", False)
+        try:
+            State.from_bytes(root, (root / PREVIOUS_STATE).read_bytes())
+        except _DATA_ERRORS:
+            advice = "请保留原文件并从工作区备份恢复。"
+        else:
+            advice = "可用 recover 预览上一次进度，确认后再恢复。"
+        report.row("学习进度", "无法读取 state.json。" + advice, False)
     else:
         report.row(
             "学习进度",

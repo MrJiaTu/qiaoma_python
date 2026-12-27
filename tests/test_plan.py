@@ -14,6 +14,25 @@ from qiaoma.core.state import State
 from qiaoma.screens.plan import PlanModal
 
 
+async def test_plan_shows_content_before_first_resize(workspace):
+    """初始一帧已有计划与操作说明，无需等待 resize 后的下一次刷新。"""
+    observed = []
+
+    class OpeningPlan(PlanModal):
+        def on_mount(self):
+            observed.extend(
+                str(self.query_one(key, Static).render())
+                for key in ("#plan-summary", "#plan-keys")
+            )
+
+    app = QiaomaApp(workspace)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await app.push_screen(OpeningPlan(app))
+        await pilot.pause()
+        assert "今日学习计划" in observed[0]
+        assert "F8" in observed[1] and "Enter" in observed[1]
+
+
 def test_set_goals_validates_all_before_saving(workspace):
     state = State.load(workspace)
     state.mark_done("variables01")

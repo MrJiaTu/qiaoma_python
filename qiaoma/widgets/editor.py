@@ -1,4 +1,5 @@
 """按完整 Python 源码着色，保留 TextArea 的编辑、选区和光标行为。"""
+
 from __future__ import annotations
 
 import re
@@ -7,6 +8,7 @@ from pygments.lexers.python import PythonLexer
 from pygments.token import Comment, Keyword, Name, Number, Operator, String
 from rich.style import Style
 from rich.text import Text
+from textual.message import Message
 from textual.widgets import TextArea
 from textual.widgets.text_area import TextAreaTheme
 
@@ -60,7 +62,9 @@ def _style_comment(text: Text, start: int, comment: str) -> None:
         label = re.match(r"#\s*【(.+?)】", comment)
         if label and label[1] in _LABELS:
             text.stylize(
-                f"bold {_LABELS[label[1]]}", start + label.start(1) - 1, start + label.end()
+                f"bold {_LABELS[label[1]]}",
+                start + label.start(1) - 1,
+                start + label.end(),
             )
 
 
@@ -85,15 +89,19 @@ class PythonEditor(TextArea):
     """只缓存当前文档。TextArea 渲染时会给每行追加光标等临时样式。"""
 
     def __init__(self, text: str = "", **kwargs) -> None:
-        self._colored_source: str | None = None
         self._colored_lines: list[Text] = []
         super().__init__(text, **kwargs)
         self.register_theme(_THEME)
         self.theme = _THEME.name
 
+    def post_message(self, message: Message) -> bool:
+        # TextArea 在载入、编辑、撤销和重做后都发送 Changed。在消息入队时失效，
+        # 即使外层正在 prevent(Changed)，同步读取也不会用到旧颜色。
+        if isinstance(message, TextArea.Changed):
+            self._colored_lines = []
+        return super().post_message(message)
+
     def get_line(self, line_index: int) -> Text:
-        source = "\n".join(self.document.lines)
-        if source != self._colored_source:
-            self._colored_lines = _highlight(source)
-            self._colored_source = source
+        if not self._colored_lines:
+            self._colored_lines = _highlight("\n".join(self.document.lines))
         return self._colored_lines[line_index].copy()

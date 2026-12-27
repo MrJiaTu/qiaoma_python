@@ -1,4 +1,13 @@
-assert longest_common_prefix(["flower", "flow", "flight"]) == "fl"
-assert longest_common_prefix(["dog", "racecar", "car"]) == ""
-assert longest_common_prefix([]) == ""
-assert longest_common_prefix(["solo"]) == "solo"
+_check_cases(
+    "最长公共前缀",
+    [
+        ("前缀缩短", (["flower", "flow", "flight"],), "fl"),
+        ("没有公共前缀", (["dog", "racecar", "car"],), ""),
+        ("空列表", ([],), ""),
+        ("单个单词", (["solo"],), "solo"),
+        ("中文前缀", (["西湖", "西湖边", "西湖"],), "西湖"),
+        ("含空字符串", (["ab", "", "abc"],), ""),
+    ],
+    "保留开头相同的部分，从候选前缀的末尾逐步缩短。",
+    function="longest_common_prefix",
+)

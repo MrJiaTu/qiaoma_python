@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import shlex
-import shutil
 import sys
 from pathlib import Path
 
@@ -21,6 +19,8 @@ def _entrypoint() -> list[str]:
         script = base.parent / "start.py"
         python = ["python3"]
         if sys.platform == "win32":
+            import shutil
+
             python = ["py", "-3"] if shutil.which("py") else ["python"]
         return [*python, "start.py" if script.parent == Path.cwd() else str(script)]
     # pytest 等工具也通过 python -m 启动，不能只根据 __main__.py 判断。
@@ -46,4 +46,6 @@ def command(*parts: str, workspace: str | Path | None = None) -> str:
     if sys.platform == "win32":
         line = " ".join(_powershell(arg) for arg in words)
         return "& " + line if line.startswith("'") else line
+    import shlex
+
     return shlex.join(words)

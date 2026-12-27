@@ -66,7 +66,7 @@ class QiaomaApp(App):
         review_source: str | None = None,
         *,
         show_plan: bool = False,
-        show_welcome: bool = False,
+        show_welcome: bool | None = False,
         start_plan: bool = False,
     ) -> None:
         super().__init__()
@@ -76,7 +76,13 @@ class QiaomaApp(App):
         self._start_with_picker = start_with_picker
         self._review_source = review_source
         self._show_plan = show_plan
-        self._show_welcome = show_welcome
+        self._show_welcome = (
+            not self.state.welcome_seen
+            and not self.state.completed
+            and not self.state.current_id
+            if show_welcome is None
+            else show_welcome
+        )
         self._start_plan = start_plan
 
     def refresh_state(self) -> State:
@@ -139,6 +145,9 @@ class QiaomaApp(App):
         self.push_screen(screen)
 
     async def action_quit(self) -> None:
+        if any(w.group == "archive" and not w.is_finished for w in self.workers):
+            self.notify("正在处理备份，请完成后再退出。")
+            return
         for screen in self.screen_stack:
             if isinstance(screen, ExerciseScreen) and not screen.save_edits():
                 return

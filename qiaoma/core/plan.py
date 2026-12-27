@@ -9,11 +9,10 @@ from rich.cells import cell_len
 from rich.text import Text
 
 from .manifest import Exercise, Manifest
-from .state import State
+from .state import MAX_GOAL, State
 
 # 按此顺序练习。每通过一题重新选题，上一题可能刚刚解锁了下一题。
 GOALS = {"review": "到期复习", "new": "学习新题", "challenge": "挑战练习"}
-MAX_GOAL = 99
 _COLORS = {"review": "#87bfff", "new": "#53dfc2", "challenge": "#ffc474"}
 _MUTED = "#a2b8d2"
 
@@ -71,13 +70,15 @@ def _plan(state: State, manifest: Manifest, today: date) -> list[_Goal]:
     )
     tracks = {t.id: t.track for t in manifest.topics}
     track = tracks.get(topic, next(iter(tracks.values()), ""))
-    started = {ex.topic for ex in manifest.exercises if state.is_done(ex.id)}
+    started = {ex.topic for ex in manifest.exercises if ex.id in state.completed}
+    pending: set[str] = set()
     for ex in manifest.exercises:
-        if state.is_done(ex.id):
+        if ex.id in state.completed:
             continue
         key = "challenge" if ex.difficulty == "挑战" else "new"
-        if key in candidates and ex.topic != topic:
-            continue
+        # 每个课题只有第一个未完成项可选。一次扫描即可判断，不重复构建前驱列表。
+        locked = ex.topic in pending
+        pending.add(ex.topic)
         # 面试与实战有首题即挑战的课题，不能直接推荐给刚入门的学员。
         if (
             key == "challenge"
@@ -87,10 +88,16 @@ def _plan(state: State, manifest: Manifest, today: date) -> list[_Goal]:
             if unavailable[key] == "暂无挑战":
                 unavailable[key] = "可切换轨道"
             continue
-        if state.is_unlocked(manifest, ex):
-            candidates[key] = ex
-        else:
+        if locked:
             unavailable[key] = "先做前置题" if key == "challenge" else "尚待解锁"
+            continue
+        previous = candidates.get(key)
+        if (
+            previous is None
+            or ex.topic == topic
+            or (tracks.get(previous.topic) != track and tracks.get(ex.topic) == track)
+        ):
+            candidates[key] = ex
     return [
         _Goal(
             key,
@@ -119,6 +126,24 @@ def next_item(
 
 def _row(goal: _Goal, width: int, selected: bool) -> Text:
     color = _COLORS[goal.key] if goal.target or selected else _MUTED
+    if width < 32:
+        row = Text("▸ " if selected else "  ", style="on #213854" if selected else "")
+        row.append(GOALS[goal.key], f"bold {color}")
+        count = f"{goal.done}/{goal.target}" if goal.target else "—"
+        row.append(" " + count, "bold")
+        status = goal.status
+        if goal.remaining and goal.exercise:
+            status = f"差{goal.remaining}题"
+        elif cell_len(status) > 6:
+            status = {
+                "先做前置题": "待解锁",
+                "尚待解锁": "待解锁",
+                "可切换轨道": "换轨道",
+            }.get(status, "暂无")
+        row.append(
+            " " * max(1, width - row.cell_len - cell_len(status)) + status, color
+        )
+        return row
     row = Text(" ▸ " if selected else "   ", style="on #213854" if selected else "")
     row.append(GOALS[goal.key], f"bold {color}")
     count = f"{goal.done:>2}/{goal.target:<2}" if goal.target else "  —  "
@@ -171,7 +196,8 @@ def format_plan(
                 if state.daily_goals["challenge"]
                 else "各项目标独立计算"
             )
-            view.append("    " + hint, _MUTED)
+            if cell_len(f"计划进度  {done}/{target} 题    {hint}") <= width:
+                view.append("    " + hint, _MUTED)
     else:
         view.append("所有目标已关闭", "#ffc474")
     for goal in goals:
@@ -181,14 +207,39 @@ def format_plan(
     if item is not None:
         key, ex = item
         view.append(f"下一题  {GOALS[key]}\n", f"bold {_COLORS[key]}")
-        view.append(ex.id + "  ", _MUTED)
-        view.append(ex.title, "bold")
+        exercise = Text(ex.id + "  ", _MUTED)
+        exercise.append(ex.title, "bold")
+        exercise.truncate(max(width, 1), overflow="ellipsis")
+        view.append_text(exercise)
         if key == "review":
-            view.append("\n独立通过才计入今天的复习目标。", _MUTED)
+            view.append(
+                "\n独立通过才计入今天的复习目标。"
+                if width >= 32
+                else "\n独立通过计入复习目标。",
+                _MUTED,
+            )
     elif target and done == target:
         view.append("✓ 今日计划已完成", "#53dfc2")
     elif target:
-        view.append("暂无可安排的题目，可自由选课。", _MUTED)
+        view.append(
+            "暂无可安排的题目，可自由选课。"
+            if width >= 30
+            else "暂无题目，可自由选课。",
+            _MUTED,
+        )
     else:
-        view.append("调高任一目标即可启用计划。", _MUTED)
+        view.append(
+            "调高任一目标即可启用计划。" if width >= 28 else "调高目标即可启用计划。",
+            _MUTED,
+        )
+    if not compact and state.daily_goals["review"] and not goals[0].exercise:
+        upcoming = state.upcoming_review(manifest, today=today)
+        if upcoming:
+            when, amount = upcoming
+            label = (
+                f"下次复习 {when} · {amount} 题"
+                if width >= 30
+                else f"复习 {when} {amount}题"
+            )
+            view.append("\n" + label, _MUTED)
     return view

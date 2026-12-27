@@ -1,21 +1,21 @@
 import threading as _threading
 
-assert active == 0 and 1 <= peak <= 2, "下载中应有 1 到 2 个连接，完成后要清零。"
-_limits = [obj for obj in globals().values() if isinstance(obj, _threading.Semaphore)]
-assert len(_limits) == 1, "请使用共享的 Semaphore 限制下载数量。"
-_limit = _limits[0]
+with _check_cases.case("下载结束"):
+    assert active == 0 and 1 <= peak <= 2, "同时有 1 到 2 个连接，完成后活动数应清零。"
 
 
 def _check_slots(expected):
-    # 用非阻塞获取探测剩余名额，避免依赖真实的线程调度顺序。
-    message = "空闲时应有两个名额，整个下载期间应占用其中一个。"
-    for _ in range(expected):
-        assert _limit.acquire(blocking=False), message
-    assert not _limit.acquire(blocking=False), message
-    _limit.release(expected)
-
-
-_changes = []
+    _limits = {obj for obj in globals().values() if isinstance(obj, _threading.Semaphore)}
+    assert len(_limits) == 1, "请使用共享的 Semaphore 限制下载数量。"
+    _limit = _limits.pop()
+    _taken = 0
+    try:
+        while _taken <= expected and _limit.acquire(blocking=False):
+            _taken += 1
+        assert _taken == expected, "空闲时应有两个名额，整个下载期间应占用其中一个。"
+    finally:
+        for _ in range(_taken):
+            _limit.release()
 
 
 class _Active(int):
@@ -28,11 +28,16 @@ class _Active(int):
         return self + (-amount)
 
 
-_check_slots(2)
-active = _Active(0)
-peak = 0
-download(0)
-_check_slots(2)
-assert _changes == [1, -1] and active == 0 and peak == 1, (
-    "一次下载应先增加活动连接数并更新峰值，完成后再减少连接数。"
-)
+with _check_cases.case("两份可用名额"):
+    _check_slots(2)
+
+with _check_cases.case("每次下载都要申请并归还"):
+    for _index in (0, 4):
+        _changes = []
+        active = _Active(0)
+        peak = 0
+        download(_index)
+        _check_slots(2)
+        assert _changes == [1, -1] and active == 0 and peak == 1, (
+            "每个下载任务都要占用名额、更新峰值，完成后再减少连接数并归还名额。"
+        )

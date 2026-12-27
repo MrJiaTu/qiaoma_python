@@ -5,7 +5,10 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .workspace import packaged_curriculum
+from .originals_dev0 import COURSE_DIGEST as DEV0_DIGEST
+from .originals_dev0 import ORIGINALS as DEV0_ORIGINALS
+from .originals_v1 import COURSE_DIGEST, ORIGINALS
+from .workspace import create_new_file, packaged_curriculum
 
 # v0.6.0 对应文件的 SHA-256，只统一 CRLF 与 LF，不忽略其他改动。
 _ORIGINALS = {
@@ -265,29 +268,40 @@ def _normalized(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
 
 
-def _replace(path: Path, data: bytes) -> None:
+def _replace(path: Path, data: bytes, *, expected: bytes) -> None:
+    """只替换刚才验过指纹的原件，外部编辑器可能在写临时文件时保存。"""
     temp_path = None
     try:
         with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
             temp_path = Path(temp.name)
             temp.write(data)
+        if path.resolve() != path or path.read_bytes() != expected:
+            raise OSError(
+                f"升级期间文件已更改，已保留并停止升级。请重新运行升级命令。{path}"
+            )
         temp_path.replace(path)
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
 
 
-def _refresh_originals(root: Path, originals: dict[str, str]) -> int:
+def _refresh_originals(root: Path, *versions: dict[str, str]) -> int:
+    # 同一题可能经历几版修改，合并指纹后只读取一遍学习目录中的文件。
+    known: dict[str, set[str]] = {}
+    for originals in versions:
+        for relative, digest in originals.items():
+            known.setdefault(relative, set()).add(digest)
     updated = 0
-    for relative, digest in originals.items():
+    for relative, digests in known.items():
         target = root / relative
         if not target.is_file() or target.resolve() != target:
             continue
-        old = _normalized(target.read_bytes())
-        if sha256(old).hexdigest() == digest:
+        raw = target.read_bytes()
+        old = _normalized(raw)
+        if sha256(old).hexdigest() in digests:
             new = (packaged_curriculum() / relative).read_bytes()
             if _normalized(new) != old:
-                _replace(target, new)
+                _replace(target, new, expected=raw)
                 updated += 1
     return updated
 
@@ -302,8 +316,8 @@ def update_checks(workspace: Path) -> tuple[int, int]:
 
 
 def _refresh_course_files(root: Path) -> int:
-    # 只按已发布版的原始内容升级，不凭文件名覆盖学员修改过的答案和自定义检查。
-    return _refresh_originals(root, _V08_FILES) + _refresh_originals(root, _V09_FILES)
+    # 只按已知原始内容升级，不凭文件名覆盖学员修改过的答案和自定义检查。
+    return _refresh_originals(root, _V08_FILES, _V09_FILES, ORIGINALS, DEV0_ORIGINALS)
 
 
 def update_course(workspace: Path) -> tuple[int, int]:
@@ -315,11 +329,18 @@ def update_course(workspace: Path) -> tuple[int, int]:
     info = root / "info.toml"
     if info.resolve() != info:
         raise ValueError("课程清单是符号链接，未更新。")
-    current = _normalized(info.read_bytes().removeprefix(BOM_UTF8))
+    raw = info.read_bytes()
+    current = _normalized(raw.removeprefix(BOM_UTF8))
     latest = (source / "info.toml").read_bytes()
     if current == _normalized(latest):
         return 0, _refresh_course_files(root)
-    if sha256(current).hexdigest() != _OLD_MANIFEST:
+    digest = sha256(current).hexdigest()
+    if digest in (COURSE_DIGEST, DEV0_DIGEST):
+        # 0.8.0 及之后的已知版本均包含实战轨道。仅更新原版题面、检查和清单。
+        updated = _refresh_course_files(root)
+        _replace(info, latest, expected=raw)
+        return 0, updated + 1
+    if digest != _OLD_MANIFEST:
         raise ValueError(
             "检测到自定义课程清单，已保留整个工作区。请用 qiaoma init 在新目录体验新版。"
         )
@@ -342,9 +363,11 @@ def update_course(workspace: Path) -> tuple[int, int]:
 
     for target, content in additions:
         target.parent.mkdir(parents=True, exist_ok=True)
-        _replace(target, content)
+        if target.resolve() != target:
+            raise ValueError(f"新增题目路径中含符号链接，已停止升级。{target}")
+        create_new_file(target, content)
     updated, _ = update_checks(root)
     updated += _refresh_originals(root, _COURSE_FILES)
     updated += _refresh_course_files(root)
-    _replace(info, latest)
+    _replace(info, latest, expected=raw)
     return len(extra), updated

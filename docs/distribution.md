@@ -4,22 +4,33 @@
 
 ## 构建 Windows x64 版
 
-使用 Windows 10 / 11 x64 的完整 CPython 3.13、pip 和系统自带的 .NET Framework 4.x 编译器。在干净的源码目录中用 PowerShell 执行以下步骤。构建时需要联网获取依赖，最终压缩包可离线运行。
+使用 Windows 10 / 11 x64 的完整 CPython 3.13、pip 和系统自带的 .NET Framework 4.x 编译器。以下示例以 PowerShell 和已激活的虚拟环境为准，使用新的输出目录。先联网准备依赖。生成 ZIP 和启动验收时使用本地文件，最终程序无需联网或另装 Python。
+
+`1.1.0.dev1` 仅供本地预览。版本号中的 `.dev1` 保留在包名、说明和启动器产品版本里。这一份预览包未签名，没有公开下载链接。
 
 ```powershell
-python -m pip install build
-python -m build --outdir dist
-$wheel = (Get-Item dist/*.whl).FullName
-python tools/build_windows.py --wheel $wheel --out dist
-$archive = (Get-Item dist/*-windows-x64.zip).FullName
-python tools/test_windows.py $archive --screenshot dist/windows-welcome.svg
+$out = "dist/preview"
+$deps = "build/wheelhouse"
+python -m pip install build twine
+python -m build --outdir $out
+$wheel = (Get-Item "$out/*.whl").FullName
+$sdist = (Get-Item "$out/*.tar.gz").FullName
+python -m twine check --strict $wheel $sdist
+python -m pip download --only-binary=:all: --dest $deps $wheel "setuptools>=77.0.3" wheel
+python tools/check_dist.py $out --wheelhouse $deps
+python tools/build_windows.py --wheel $wheel --out $out --wheelhouse $deps
+$archive = (Get-Item "$out/*-windows-x64.zip").FullName
+python tools/test_windows.py $archive --screenshot "$out/windows-welcome.svg"
+Get-FileHash -Algorithm SHA256 $archive, $wheel, $sdist, "$out/windows-welcome.svg"
 ```
 
-请只验收自己构建的可信文件。验收脚本会解压并执行程序。
+任一步报错都应先处理再继续。`--wheelhouse` 会禁用包索引，所需依赖缺失时直接报告错误。使用已验收的 wheel 构建时可从 `tools/build_windows.py` 那一步开始。脚本拒绝覆盖同名 ZIP，再次构建请改用新目录。请只验收自己构建的可信文件。验收脚本会解压并执行程序。
 
 - `Qiaoma.exe` 是带[项目图标](brand/qiaoma.svg)的控制台启动器。参数传给同目录下的 `runtime\python.exe`，判题也用这个解释器。请保留完整的 `Qiaoma` 文件夹。
-- 构建脚本会从当前 CPython 安装复制运行文件和许可证，跳过开发机的第三方包，再单独安装 wheel 及其依赖。这个解释器专用于敲码，省去了 pip、Tk 等组件。
-- 验收会将压缩包解压到带空格的中文路径，在测试进程的搜索路径中排除系统 Python。自动化测试先通过启动器检查默认工作区、自定义目录、环境自检、首题判题及重开后的答案与进度，再用包内解释器运行新手引导、导出欢迎页并检查全部 293 份参考解答。
+- 构建脚本会从当前 CPython 安装复制运行文件和许可证，跳过开发机的第三方包，再单独安装 wheel 及其依赖。这个解释器专用于敲码，省去了 pip、Tk 等组件。会移除安装脚本、开发机的路径记录和启动配置。`versions.txt` 记录 CPython、依赖版本和输入 wheel 的 SHA-256。
+- 验收时把同一 wheel 留在 ZIP 旁边。脚本核对其摘要，再逐个比对免安装版实际收录的敲码程序和课程文件。
+- 脚本会将压缩包解压到带空格的中文路径，在测试进程的搜索路径中排除系统 Python。先通过启动器检查默认工作区、自定义目录、环境自检、首题判题及重开后的答案与进度。再验证备份、只读预览、恢复到新目录、损坏进度回退以及保留原件。
+- 最后用包内解释器运行新手引导、打开窄屏按键说明、直接续学，在 32×16 的做题界面创建备份、预览并确认恢复，导出欢迎页并检查全部 293 份参考解答和场景结果。
 
 ## 验证下载
 
@@ -49,6 +60,8 @@ Windows 免安装版可以离线使用。敲码将练习、草稿和进度保存
 关闭敲码，备份整个学习目录。如果学习目录位于程序文件夹内，先将它移到别处，然后删除解压出的 `Qiaoma` 文件夹即可。默认学习目录 `%USERPROFILE%\.qiaoma` 可以保留，以便下次继续练习。移动过的目录请用 `-w` 指定新路径。
 
 ## 发布流程
+
+以下步骤需要所有者确认。保留 `x.y.z.devN` 进行内部验收时请勿创建正式标签。
 
 1. 更新 [项目元数据](../pyproject.toml)、[程序版本](../qiaoma/__init__.py)、[PyPI 简介](pypi.md) 和下载链接。先在本地运行测试和 [Python 包验收](pypi-release.md#在本地复核)。
 2. 推送 `main` 后查看 [tests](../.github/workflows/tests.yml) 和 [packages](../.github/workflows/packages.yml)。前者运行跨平台测试，后者从 sdist 生成通用 wheel，验证两种安装方式，并在 Windows 用同一份 wheel 构建和验收免安装版。

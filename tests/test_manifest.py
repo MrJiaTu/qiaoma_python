@@ -1,4 +1,5 @@
 """manifest 模块测试：info.toml 解析与题目定位。"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -57,3 +58,25 @@ def test_exercise_paths_mirror_checks(workspace: Path):
 def test_missing_info_toml_raises(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         load_manifest(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        ('id = "variables01"', 'id = "../outside"'),
+        ('id = "strings01"', 'id = "VARIABLES01"'),
+        ('id = "variables"', 'id = "NUL"'),
+        ('id = "variables"', 'id = ""'),
+        ('topic = "strings"', 'topic = "unknown"'),
+        ('title = "年龄计算"', "title = 42"),
+        ('hints = ["用加号拼接字符串"]', 'hints = "wrong"'),
+        ('id = "variables02"', "unknown_field = 1"),
+    ],
+)
+def test_invalid_manifest_fails_before_loading_paths(workspace, before, after):
+    path = workspace / "info.toml"
+    text = path.read_text(encoding="utf-8")
+    assert before in text
+    path.write_text(text.replace(before, after), encoding="utf-8")
+    with pytest.raises(ValueError, match="info.toml"):
+        load_manifest(workspace)

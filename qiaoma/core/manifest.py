@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from .workspace import packaged_curriculum
+from .workspace import packaged_curriculum, portable_name
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -88,9 +88,40 @@ def load_manifest(workspace: Path) -> Manifest:
     info_path = Path(workspace) / "info.toml"
     if not info_path.is_file():
         raise FileNotFoundError(f"不是敲码工作区（缺少 info.toml）：{workspace}")
-    data = tomllib.loads(info_path.read_text(encoding="utf-8-sig"))
-    topics = [Topic(**entry) for entry in data.get("topics", [])]
-    exercises = [Exercise(**entry) for entry in data.get("exercises", [])]
+    return parse_manifest(info_path.read_bytes())
+
+
+def parse_manifest(content: bytes) -> Manifest:
+    """工作区和只读备份预览使用相同的清单解析与校验。"""
+    try:
+        data = tomllib.loads(content.decode("utf-8-sig"))
+        topics = [Topic(**entry) for entry in data.get("topics", [])]
+        exercises = [Exercise(**entry) for entry in data.get("exercises", [])]
+    except (ValueError, TypeError, RecursionError) as error:
+        raise ValueError("无法解析 info.toml，请核对课程清单或从备份恢复。") from error
+
+    # CLI 和 TUI 在拼接读写路径之前也要验证清单，避免只有 doctor 会发现坏数据。
+    for items in (topics, exercises):
+        if not items or not all(portable_name(item.id) for item in items):
+            raise ValueError("info.toml 的课题或题目编号缺失、无效。")
+        if len({item.id.casefold() for item in items}) != len(items):
+            raise ValueError("info.toml 中有重复的课题或题目编号。")
+    if (
+        any(
+            not isinstance(v, str)
+            for t in topics
+            for v in (t.name, t.track, t.description)
+        )
+        or any(
+            not isinstance(e.hints, list)
+            or not all(
+                isinstance(v, str) for v in (e.topic, e.title, e.difficulty, *e.hints)
+            )
+            for e in exercises
+        )
+        or {e.topic for e in exercises} != {t.id for t in topics}
+    ):
+        raise ValueError("info.toml 中的课题、题目或提示格式不正确。")
     return Manifest(topics=topics, exercises=exercises)
 
 

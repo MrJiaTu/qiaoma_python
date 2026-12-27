@@ -31,6 +31,10 @@ async def test_reset_requires_confirmation(workspace, cancel):
         await pilot.press("f2", "y")
         assert app.screen is screen and "我还没做完" in screen.editor.text
         assert path.read_bytes() == first_file(packaged_curriculum()).read_bytes()
+        drafts = [
+            p.read_bytes() for p in (workspace / "drafts").glob("variables01-*.py")
+        ]
+        assert set(drafts) == {original, b"x" + original}
         assert State.load(workspace).stats(app.manifest).attempts == 0
 
 
@@ -68,7 +72,11 @@ async def test_conflict_keeps_both_answers_and_stops_action(workspace, keys, new
         assert screen.editor.text == "change = 65 # external"
         (backup,) = (workspace / "drafts").glob("variables01-*.py")
         # 文本模式读取会将 CRLF 转换为 LF，直接核对草稿的原始字节。
-        assert backup.read_bytes() == draft.encode("utf-8") == b"xchange = 100 - 35" + newline
+        assert (
+            backup.read_bytes()
+            == draft.encode("utf-8")
+            == b"xchange = 100 - 35" + newline
+        )
         assert backup.name in str(screen.result_panel.render())
         assert State.load(workspace).stats(app.manifest).attempts == 0
         await pilot.press("ctrl+q")
@@ -179,3 +187,41 @@ async def test_file_changed_while_checking_does_not_advance(workspace, monkeypat
         assert app.screen.editor.text == "change = 10 # external"
         assert app.screen._next_id is None
         assert not State.load(workspace).completed
+
+
+async def test_editing_a_bom_file_preserves_its_encoding_and_line_endings(workspace):
+    from codecs import BOM_UTF8
+
+    path = first_file(workspace)
+    original = b"change = 100 - 35\r\n"
+    path.write_bytes(BOM_UTF8 + original)
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        await pilot.press("#", "ctrl+q")
+    assert path.read_bytes() == BOM_UTF8 + b"#" + original
+
+
+async def test_file_changed_while_waiting_for_state_lock_is_not_credited(
+    workspace, monkeypatch
+):
+    from contextlib import contextmanager
+
+    from qiaoma.core import state
+
+    lock = state.workspace_lock
+    path = first_file(workspace)
+
+    @contextmanager
+    def late_edit(root):
+        with lock(root):
+            path.write_bytes(b"# saved from another window")
+            yield
+
+    app = QiaomaApp(workspace)
+    async with app.run_test() as pilot:
+        monkeypatch.setattr(state, "workspace_lock", late_edit)
+        await pilot.press("ctrl+s")
+        await app.workers.wait_for_complete()
+        assert app.screen.editor.text == "# saved from another window"
+        assert not State.load(workspace).completed
+        assert app.screen._next_id is None

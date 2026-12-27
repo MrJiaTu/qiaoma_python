@@ -83,16 +83,42 @@ def test_does_not_follow_links_for_new_files(old, tmp_path):
     assert not (tmp_path / "practice01.py").exists()
 
 
-def test_can_resume_after_interruption(old, monkeypatch):
-    original = Path.replace
+def test_upgrade_does_not_follow_directory_junctions(old, tmp_path, directory_link):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    directory_link(old / "exercises/practice", outside)
+    with pytest.raises(ValueError, match="链接"):
+        upgrade.update_course(old)
+    assert not list(outside.iterdir())
+    assert len(load_manifest(old).exercises) == 280
 
-    def fail_on_second_file(self, target):
+
+def test_added_lesson_cannot_replace_a_concurrently_saved_file(old, monkeypatch):
+    create = upgrade.create_new_file
+    saved = []
+
+    def editor_saved(target, content):
+        target.write_bytes(b"# my project")
+        saved.append(target)
+        create(target, content)
+
+    monkeypatch.setattr(upgrade, "create_new_file", editor_saved)
+    with pytest.raises(FileExistsError):
+        upgrade.update_course(old)
+    assert len(saved) == 1 and saved[0].read_bytes() == b"# my project"
+    assert len(load_manifest(old).exercises) == 280
+
+
+def test_can_resume_after_interruption(old, monkeypatch):
+    original = upgrade.create_new_file
+
+    def fail_on_second_file(target, content):
         if Path(target).parts[-3:] == ("checks", "practice", "practice01.py"):
             raise OSError("写入失败")
-        return original(self, target)
+        return original(target, content)
 
     with monkeypatch.context() as patch:
-        patch.setattr(Path, "replace", fail_on_second_file)
+        patch.setattr(upgrade, "create_new_file", fail_on_second_file)
         with pytest.raises(OSError):
             upgrade.update_course(old)
     assert len(load_manifest(old).exercises) == 280

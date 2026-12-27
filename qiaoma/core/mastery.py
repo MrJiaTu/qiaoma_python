@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, timedelta
 
 _INTERVALS = (1, 3, 7, 14, 30)
@@ -20,19 +20,42 @@ class Progress:
     retry: bool = False
     help_counts: list[int] = field(default_factory=lambda: [0, 0, 0])
     help_used: bool = False
+    _extra: dict = field(default_factory=dict, repr=False)
 
     @classmethod
     def load(cls, data: dict) -> Progress:
-        fields = data.copy()
+        if not isinstance(data, dict):
+            raise TypeError("单题进度格式异常")
+        known = {f.name for f in fields(cls) if f.name != "_extra"}
+        values = {k: v for k, v in data.items() if k in known}
         for key in ("first_pass", "last_attempt", "last_review", "next_review"):
-            if value := fields.get(key):
-                fields[key] = date.fromisoformat(value)
-        return cls(**fields)
+            if values.get(key) is not None:
+                values[key] = date.fromisoformat(values[key])
+        progress = cls(**values)
+        progress._extra = {k: v for k, v in data.items() if k not in known}
+        if (
+            type(progress.stage) is not int
+            or not 0 <= progress.stage < len(_INTERVALS)
+            or not isinstance(progress.help_counts, list)
+            or len(progress.help_counts) != 3
+            or any(type(n) is not int or n < 0 for n in progress.help_counts)
+            or any(
+                type(flag) is not bool
+                for flag in (progress.independent, progress.retry, progress.help_used)
+            )
+            or (
+                progress.first_independent is not None
+                and type(progress.first_independent) is not bool
+            )
+        ):
+            raise ValueError("单题进度格式异常")
+        return progress
 
     def dump(self) -> dict:
-        return {
+        return self._extra | {
             key: value.isoformat() if isinstance(value, date) else value
-            for key, value in asdict(self).items()
+            for key, value in vars(self).items()
+            if key != "_extra"
         }
 
     def use_help(self, level: int) -> None:

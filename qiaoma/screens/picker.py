@@ -101,9 +101,8 @@ class TopicPickerScreen(ModalScreen[str | None]):
             yield ListView(*items, initial_index=start)
             yield Label(id="preview")
             yield Label(
-                "[bold #53dfc2]←→[/] 轨道  [bold #53dfc2]↑↓[/] 课题  "
-                "[bold #53dfc2]Enter[/] 选题  [bold #53dfc2]Esc[/] 返回",
                 classes="guide",
+                id="map-keys",
             )
 
     def on_mount(self) -> None:
@@ -127,6 +126,12 @@ class TopicPickerScreen(ModalScreen[str | None]):
             return
         topic = self._app_ref.manifest.topics[index]
         label = self.query_one("#tracks", Label)
+        self.query_one("#map-keys", Label).update(
+            "←→轨道 ↑↓课题 Enter选题 Esc返回"
+            if label.content_size.width < 40
+            else "[bold #53dfc2]←→[/] 轨道  [bold #53dfc2]↑↓[/] 课题  "
+            "[bold #53dfc2]Enter[/] 选题  [bold #53dfc2]Esc[/] 返回"
+        )
         tracks = Text()
         used = 0
         for track, (done, total) in self._track_progress.items():

@@ -2,10 +2,20 @@
 
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .manifest import Exercise, has_reference
-from .runner import CheckResult, run_check
 from .workspace import packaged_curriculum
+
+if TYPE_CHECKING:
+    from .runner import CheckResult
+
+REVIEW_SOURCES = {
+    "mistakes": "错题本",
+    "favorites": "收藏夹",
+    "targeted": "专项练习",
+    "due": "到期复习",
+}
 
 
 def review_status(due: date | None) -> str:
@@ -22,10 +32,16 @@ def review_status(due: date | None) -> str:
 
 def review_starter(exercise: Exercise) -> str:
     if not has_reference(exercise):
-        raise ValueError("该自定义练习没有内置题面，无法创建复习副本。")
+        # 没有原题时从空白开始。只放入一行注释，避免带出旧答案。
+        title = " ".join(exercise.title.split()) or exercise.id
+        return (
+            f"# 自定义练习 · {title}\n# 从空白副本重做，原答案不变。\n\n# 我还没做完\n"
+        )
     return exercise.path(packaged_curriculum()).read_text(encoding="utf-8")
 
 
-def check_review(workspace: Path, exercise: Exercise, source: str) -> CheckResult:
+def check_review(workspace: Path, exercise: Exercise, source: str) -> "CheckResult":
     """每次检查独享一个目录。即使此时已切题，运行中的检查也不会读到原答案。"""
+    from .runner import run_check
+
     return run_check(workspace, exercise, draft=source)

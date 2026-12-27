@@ -5,17 +5,97 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 
+def check_bundle(bundle: ZipFile, expected: str, wheel: Path | None = None) -> None:
+    names = set(bundle.namelist())
+    if len({name.casefold() for name in names}) != len(bundle.namelist()):
+        raise ValueError("免安装包有重名文件")
+    required = {
+        "Qiaoma/Qiaoma.exe",
+        "Qiaoma/README.txt",
+        "Qiaoma/versions.txt",
+        "Qiaoma/LICENSE",
+        "Qiaoma/runtime/LICENSE.txt",
+        "Qiaoma/runtime/python.exe",
+        "Qiaoma/runtime/vcruntime140.dll",
+        "Qiaoma/runtime/Lib/site-packages/qiaoma/curriculum/info.toml",
+    }
+    if missing := required - names:
+        raise ValueError(f"免安装包缺少 {sorted(missing)}")
+    for name in names:
+        parts = name.split("/")
+        lowered = {part.casefold() for part in parts}
+        if (
+            parts[0] != "Qiaoma"
+            or lowered & {"", ".", ".."}
+            or "\\" in name
+            or ":" in name
+            or lowered
+            & {
+                "__pycache__",
+                ".git",
+                "drafts",
+                "state.json",
+                ".qiaoma.lock",
+                "direct_url.json",
+                "sitecustomize.py",
+                "usercustomize.py",
+                ".env",
+                "ensurepip",
+            }
+            or name.casefold().endswith((".pyc", ".pyo", ".previous.json", ".pth"))
+            or parts[-1].casefold().startswith("state-damaged-")
+        ):
+            raise ValueError(f"免安装包中不应含有 {name}")
+    versions = bundle.read("Qiaoma/versions.txt").decode("utf-8").splitlines()
+    prefix = f"qiaoma-{expected}-py3-none-any.whl SHA256 "
+    digests = [
+        line.removeprefix(prefix) for line in versions if line.startswith(prefix)
+    ]
+    if (
+        f"qiaoma=={expected}" not in versions
+        or len(digests) != 1
+        or not re.fullmatch("[a-f0-9]{64}", digests[0])
+    ):
+        raise ValueError("免安装包缺少对应的版本和输入 wheel 摘要")
+    if wheel is not None:
+        if sha256(wheel.read_bytes()).hexdigest() != digests[0]:
+            raise ValueError("免安装包与同目录 wheel 的 SHA256 摘要不一致")
+        # versions.txt 只记录输入包。还要逐个核对 pip 安装后真正装入 ZIP 的文件。
+        site = "Qiaoma/runtime/Lib/site-packages/"
+        installed = {
+            n.removeprefix(site) for n in names if n.startswith(site + "qiaoma/")
+        }
+        with ZipFile(wheel) as original:
+            expected_files = {
+                n
+                for n in original.namelist()
+                if n.startswith("qiaoma/") and not n.endswith("/")
+            }
+            if installed != expected_files:
+                raise ValueError(
+                    f"免安装版与 wheel 内容不一致 {sorted(installed ^ expected_files)}"
+                )
+            for name in sorted(installed):
+                if bundle.read(site + name) != original.read(name):
+                    raise ValueError(f"免安装版与 wheel 内容不一致 {name}")
+
+
 def verify(archive: Path, screenshot: Path) -> None:
     with TemporaryDirectory() as folder:
         root = Path(folder) / "敲码 免安装"
+        expected = archive.name.removeprefix("qiaoma-").removesuffix("-windows-x64.zip")
+        wheel = archive.with_name(f"qiaoma-{expected}-py3-none-any.whl")
         with ZipFile(archive) as bundle:
+            check_bundle(bundle, expected, wheel if wheel.is_file() else None)
             bundle.extractall(root)
         app = root / "Qiaoma"
         exe = app / "Qiaoma.exe"
@@ -51,7 +131,6 @@ def verify(archive: Path, screenshot: Path) -> None:
             return result.stdout
 
         version = run(exe, "--version").strip()
-        expected = archive.name.removeprefix("qiaoma-").removesuffix("-windows-x64.zip")
         if version != f"qiaoma {expected}":
             raise RuntimeError(f"Unexpected version: {version!r}")
         run(exe)
@@ -83,6 +162,32 @@ def verify(archive: Path, screenshot: Path) -> None:
         ):
             raise RuntimeError(f"Incorrect portable command: {command!r}")
         run(exe, "-w", work / "missing", "run", "variables01", status=1)
+        if "variables02" not in run(exe, "-w", work, "route"):
+            raise RuntimeError("学习路径没有指向下一题")
+        backup = home / "备份 [甲] & 乙.zip"
+        restored = home / "还原 练习"
+        run(exe, "-w", work, "favorite", "variables01")
+        run(exe, "-w", work, "backup", "--output", backup)
+        preview = run(exe, "restore", backup, "--preview")
+        if "仅预览" not in preview or "通过 1/293 题" not in preview:
+            raise RuntimeError(f"免安装版备份预览异常 {preview!r}")
+        run(exe, "restore", backup, "--path", restored)
+        run(exe, "restore", backup, "--path", restored, status=1)
+        run(exe, "-w", restored, "doctor")
+        for relative in ("state.json", "exercises/variables/variables01.py"):
+            if (restored / relative).read_bytes() != (work / relative).read_bytes():
+                raise RuntimeError(f"免安装版备份还原后内容有变化 {relative}")
+        record = restored / "state.json"
+        record.write_bytes(b"{")
+        run(exe, "-w", restored, "recover")
+        if record.read_bytes() != b"{":
+            raise RuntimeError("预览恢复时改动了损坏的原记录")
+        run(exe, "-w", restored, "recover", "--yes")
+        if json.loads(record.read_bytes()) != state or not list(
+            restored.glob("state-damaged-*.json")
+        ):
+            raise RuntimeError("损坏存档恢复失败，或未保留损坏的原件")
+        print("离线启动、中文路径、续学、备份、只读预览和恢复均通过。")
 
         env.pop("NO_COLOR", None)
         env.update(TERM="xterm-256color", COLORTERM="truecolor", FORCE_COLOR="1")

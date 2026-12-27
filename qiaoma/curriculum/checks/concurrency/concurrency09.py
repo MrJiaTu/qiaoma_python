@@ -1,25 +1,41 @@
-from concurrent.futures import ThreadPoolExecutor
-from runpy import run_path
-from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor as _Pool
+from threading import current_thread as _current, main_thread as _main
+from unittest.mock import patch as _patch
 
 _expected = ["图1", "图2", "图3", "图4", "图5"]
-assert results == _expected, "请按编号顺序收集 5 张图的下载结果。"
+with _check_cases.case("五张图片按序返回"):
+    assert results == _expected, "请按输入编号顺序收集 5 张图的下载结果。"
 
-# 记录线程池 map 实际返回给学员的结果，不依赖线程池变量名或运行耗时。
-_original_map = ThreadPoolExecutor.map
+_original_map = _Pool.map
 _downloads = []
 
 
 def _record(item):
     _downloads.append(item)
-    return item
+    return "下载完成 · " + item
 
 
 def _observe_map(pool, *args, **kwargs):
+    # 在退出线程池前提交任务，允许在 with 块外消费返回的迭代器。
     return map(_record, _original_map(pool, *args, **kwargs))
 
 
-with patch.object(ThreadPoolExecutor, "map", _observe_map):
-    run_path("exercises/concurrency/concurrency09.py", run_name=__name__)
+with _check_cases.case("收集 map 的实际结果"):
+    with _patch.object(_Pool, "map", _observe_map):
+        _trial = _check_cases.replay()
+    assert _downloads == _expected, "请用线程池的 map 下载 5 张图并收集返回值。"
+    assert _trial["results"] == ["下载完成 · " + name for name in _expected], (
+        "results 应来自线程池返回的结果，不要再次在主线程下载。"
+    )
 
-assert _downloads == _expected, "请用线程池的 map 下载 5 张图，并收集返回的结果。"
+with _check_cases.case("只在工作线程下载"):
+    _visits = []
+
+    def _download(n):
+        _visits.append((n, _current() is _main()))
+        return f"图{n}"
+
+    _check_cases.replay({"download": _download})
+    assert sorted(_visits) == [(i, False) for i in range(1, 6)], (
+        "每张图片都应由线程池中的工作线程下载一次。"
+    )

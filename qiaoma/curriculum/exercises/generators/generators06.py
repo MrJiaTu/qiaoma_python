@@ -17,6 +17,8 @@ class Countdown:
     def __next__(self):
         if self.n <= 0:
             raise StopIteration
-        return self.n  # 忘了往前走
+        value = self.n
+        self.n -= 2  # 倒计时漏掉了一些数字
+        return value
 
 result = list(Countdown(3))

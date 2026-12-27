@@ -83,6 +83,9 @@ async def test_f5_counts_only_available_reviews_and_scrolls_on_small_terminals(
         assert panel.max_scroll_y > 0
         await pilot.press("end")
         await pilot.pause()
-        assert panel.scroll_y > 0
+        assert panel.scroll_y == panel.max_scroll_y > 0
+        await pilot.press("home")
+        await pilot.pause()
+        assert panel.scroll_y == 0
         await pilot.press("escape")
         assert app.screen is editor

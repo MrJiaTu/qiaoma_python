@@ -19,20 +19,31 @@ def _reject_search(frame, event, func):
         raise AssertionError(_advice)
 
 
-_profile = _sys.getprofile()
-_sys.setprofile(_reject_search)
-try:
-    for _text, _pattern, _expected in (
-        ("sadbutsad", "sad", 0),
-        ("leetcode", "leeto", -1),
-        ("a", "", 0),
-        ("", "a", -1),
-        ("aaab", "aab", 1),
-        ("python", "on", 4),
-        ("你好你好呀", "好你", 1),
-    ):
-        assert str_str(_Text(_text), _pattern) == _expected, (
-            "请返回首次匹配的位置，检查空目标串、重复字符和最后一个起点。"
-        )
-finally:
-    _sys.setprofile(_profile)
+def _verify(text, pattern, expected):
+    _profile = _sys.getprofile()
+    _sys.setprofile(_reject_search)
+    try:
+        _position = str_str(_Text(text), pattern)
+    finally:
+        _sys.setprofile(_profile)
+    assert type(_position) is int and _position == expected, (
+        "请返回首次匹配的整数下标，检查重复字符和最后一个起点。"
+    )
+
+
+with _check_cases.case("首次匹配和重叠"):
+    _verify("sadbutsad", "sad", 0)
+    _verify("aaab", "aab", 1)
+    _verify("aaaa", "aa", 0)
+
+with _check_cases.case("末尾和中文"):
+    _verify("python", "on", 4)
+    _verify("你好你好呀", "好你", 1)
+    _verify("数据", "数据", 0)
+
+with _check_cases.case("空串与找不到"):
+    _verify("a", "", 0)
+    _verify("", "", 0)
+    _verify("", "a", -1)
+    _verify("leetcode", "leeto", -1)
+    _verify("abc", "abcde", -1)

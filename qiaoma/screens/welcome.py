@@ -88,6 +88,9 @@ class WelcomeModal(ModalScreen[str]):
     WelcomeModal.compact > VerticalScroll { padding: 0 1; }
     WelcomeModal.compact #welcome-code { margin-bottom: 0; }
     WelcomeModal.compact #welcome-keys { padding: 0; }
+    WelcomeModal.narrow > VerticalScroll { max-width: 100%; }
+    WelcomeModal.narrow #welcome-steps, WelcomeModal.narrow #welcome-body { margin-bottom: 0; }
+    WelcomeModal.narrow #welcome-keys { margin-top: 0; }
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -100,8 +103,9 @@ class WelcomeModal(ModalScreen[str]):
         Binding("escape", "skip", "跳过", priority=True),
     ]
 
-    def __init__(self) -> None:
+    def __init__(self, next_step: str = "") -> None:
         super().__init__()
+        self._next_step = next_step
         self._step = 0
 
     def compose(self) -> ComposeResult:
@@ -122,6 +126,7 @@ class WelcomeModal(ModalScreen[str]):
 
     def on_resize(self, event: Resize) -> None:
         self.set_class(event.size.width < 80 or event.size.height < 22, "compact")
+        self.set_class(event.size.width < 40, "narrow")
         self._render_page()
 
     def _show_step(self) -> None:
@@ -136,6 +141,7 @@ class WelcomeModal(ModalScreen[str]):
 
     def _render_page(self) -> None:
         compact = self.has_class("compact")
+        narrow = self.has_class("narrow")
         steps = Text()
         labels = (
             ("认识", "试写", "开始")
@@ -159,36 +165,61 @@ class WelcomeModal(ModalScreen[str]):
         gap = "\n" if compact else "\n\n"
         if self._step == 0:
             body.append("欢迎来到敲码", "bold")
-            body.append("\n从改对一行代码开始学 Python。" + gap, _MUTED)
+            body.append("\n从改一行代码学 Python。" + gap, _MUTED)
             body.append("读题  ", f"bold {_BLUE}")
-            body.append("先看代码开头的任务说明。\n")
+            body.append("先看开头的任务说明。\n")
             body.append("动手  ", f"bold {_BLUE}")
-            body.append("改好后删除整行 ")
+            body.append("改好代码，再删整行\n      " if narrow else "改好后删除整行 ")
             body.append("# 我还没做完\n", _GOLD)
             body.append("检查  ", f"bold {_BLUE}")
-            body.append("正式练习按 Ctrl+S 或 F12，停笔 2 秒也会自动检查。")
-            self._note("热身按 Enter 检查，不记进度。", _TEAL)
+            if narrow:
+                body.append("按 Ctrl+S 或 F12\n      停笔 2 秒也会检查。")
+            else:
+                body.append("正式练习按 Ctrl+S 或 F12，停笔 2 秒也会自动检查。")
+            self._note(
+                "热身按 Enter 检查，不记进度"
+                if narrow
+                else "热身按 Enter 检查，不记进度。",
+                _TEAL,
+            )
             keys.append(" Enter 开始试写 ", "bold #0b1322 on #53dfc2")
         elif self._step == 1:
             body.append("一共有多少支彩笔？", "bold")
-            body.append("\n每盒 4 支。用乘法算出 3 盒的总数。")
+            body.append(
+                "\n每盒 4 支，算 3 盒。用乘法。"
+                if narrow
+                else "\n每盒 4 支。用乘法算出 3 盒的总数。"
+            )
             keys.append(" Enter 检查 ", "bold #0b1322 on #53dfc2")
-            keys.append("  F1 提示  F2 重来")
+            keys.append(" F1 提示 F2 重来" if narrow else "  F1 提示  F2 重来")
         else:
             body.append("✓  热身通过", f"bold {_TEAL}")
             body.append("    3 × 4 = 12 支" + gap, f"bold {_GOLD}")
-            body.append("接下来试试正式练习。" + gap)
+            if self._next_step:
+                step = Text(self._next_step, f"bold {_BLUE}")
+                step.truncate(max(22, self.size.width - 9), overflow="ellipsis")
+                body.append_text(step)
+                body.append(gap)
+            else:
+                body.append("接下来试试正式练习。" + gap)
             body.append("F10    ", f"bold {_BLUE}")
             body.append("查手册，不计求助。\n")
             body.append("F1     ", f"bold {_BLUE}")
             body.append("看提示，计入求助。\n")
             body.append("Ctrl+R ", f"bold {_BLUE}")
-            body.append("看参考解答，计入求助。\n")
+            body.append(
+                "看解答，计入求助。\n" if narrow else "看参考解答，计入求助。\n"
+            )
             body.append("F4     ", f"bold {_BLUE}")
             body.append("在地图上自由选课。")
-            self._note("正式练习会在本机保存代码和进度。", _TEAL)
+            if not compact:
+                body.append("\nF7 → D ", f"bold {_BLUE}")
+                body.append("首次通过后，第二天从副本复习。")
+                body.append("\nF11    ", f"bold {_BLUE}")
+                body.append("查看全部按键。")
+            self._note("代码和进度保存在本机。", _TEAL)
             keys.append(" Enter 开始练习 ", "bold #0b1322 on #53dfc2")
-            keys.append("  Ctrl+G 今日计划")
+            keys.append(" Ctrl+G 计划" if narrow else "  Ctrl+G 今日计划")
         keys.append("\nEsc 跳过" if compact and self._step else "   Esc 跳过", _MUTED)
         self.query_one("#welcome-body", Static).update(body)
         self.query_one("#welcome-keys", Static).update(keys)
@@ -225,7 +256,7 @@ class WelcomeModal(ModalScreen[str]):
 
     def action_hint(self) -> None:
         if self._step == 1:
-            self._note("3 盒各 4 支，就是 4 + 4 + 4。用 * 表示乘法。", _BLUE)
+            self._note("3 盒各 4 支是 4 + 4 + 4。用 * 表示乘法。", _BLUE)
 
     def action_reset_trial(self) -> None:
         if self._step == 1:

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>敲码 · $total 道练习验收记录</title>
+<style>
+:root{color-scheme:light dark;--ink:CanvasText;--paper:Canvas;--muted:color-mix(in srgb,CanvasText 73%,Canvas);--teal:light-dark(#00685b,#74e3c2);--banner:color-mix(in srgb,var(--teal) 8%,Canvas);--change:light-dark(#844414,#ffca91);--line:color-mix(in srgb,CanvasText 19%,Canvas);--surface:color-mix(in srgb,CanvasText 4%,Canvas)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1060px;margin:auto;padding:32px clamp(14px,4vw,55px) 50px}
+header{padding-bottom:26px}
+.brand{color:var(--teal);font-weight:650;display:flex;flex-wrap:wrap;gap:6px 15px;align-items:baseline}
+.brand span{color:var(--muted);font-size:14px;font-weight:400}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.01em;margin:13px 0 3px}
+p{margin:0 0 8px}
+small,.muted,footer{color:var(--muted);font-size:14px}
+.metrics{display:flex;flex-wrap:wrap;gap:15px 36px;margin:18px 0 0}
+.metrics span{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+.metrics b{font-size:23px;color:var(--teal)}
+.search{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px 16px;align-items:end}
+label{display:grid;gap:5px;font-size:14px;font-weight:600;min-width:0}
+input,select,button{font:inherit;font-weight:400;color:var(--ink);background:Canvas;border:1px solid var(--line);border-radius:7px;min-height:44px;padding:7px 10px;min-width:0;max-width:100%}
+button,summary,select{cursor:pointer}
+#result{margin:18px 0 12px;display:flex;justify-content:space-between;gap:14px;align-items:center}
+#result button{border:0;color:var(--teal);font-weight:550;white-space:nowrap;min-height:42px}
+[hidden]{display:none!important}
+.labels,summary{display:grid;grid-template-columns:1.25rem 1.55fr 1fr .9fr .85fr;gap:8px;align-items:center}
+.labels{color:var(--muted);font-size:14px;background:var(--surface);padding:10px 13px;border-radius:7px}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;padding:15px 13px;overflow-wrap:anywhere}
+summary::-webkit-details-marker{display:none}
+summary:before{content:"＋";font-size:20px;color:var(--teal)}
+summary:hover,details[open] summary,button:hover{background:var(--banner)}
+details[open] summary:before{content:"−"}
+summary b{font-weight:600}
+summary small{display:block}
+code,pre{font-family:Consolas,"Cascadia Mono","Microsoft YaHei",monospace}
+code{display:block;color:var(--muted);font-size:13px}
+.good{font-size:14px;font-weight:500;color:var(--teal)}
+.detail{overflow-wrap:anywhere}
+.changed,.metrics .changed b{color:var(--change)}
+.detail{padding:16px 18px 23px;background:var(--surface)}
+.detail b{font-size:14px}
+.tests{display:flex;gap:5px 23px;flex-wrap:wrap;color:var(--teal);font-size:14px;margin-bottom:8px}
+pre{margin:6px 0 0;padding:16px;border-radius:8px;background:var(--paper);font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin:26px 0}
+@media(max-width:735px){
+main{padding-top:18px}
+.search{grid-template-columns:1fr 1fr}
+input,select{font-size:16px}
+.search label:first-child{grid-column:1/-1}
+.metrics{gap:6px 20px}
+.metrics b{font-size:20px}
+.labels{display:none}
+summary{grid-template-columns:18px 1.5fr 1fr;padding:12px 4px;row-gap:5px}
+summary>span:nth-child(3){grid-column:2}
+summary>span:nth-child(n+2){font-size:14px}
+summary>span:nth-child(2) small{display:inline;margin-left:5px}
+.detail{padding:10px}
+pre{font-size:13px;padding:9px}
+}
+@media(max-width:425px){.search{grid-template-columns:1fr}.brand{gap:2px 8px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:5px}.metrics span{font-size:14px}.metrics b{font-size:18px}summary{grid-template-columns:15px minmax(0,1.4fr) minmax(0,1fr)}}
+@media print{.search,#result button{display:none}summary{padding:6px}details{break-inside:avoid}main{padding:0}}
+</style>
+<body>
+<main>
+<header>
+<div class="brand">&gt;_ 敲码 <span>$version　·　$date</span></div>
+<h1>$total 道练习验收记录</h1>
+<p>逐题试跑原题、只删标记、空白提交和参考解答。$probes 道题另有写死样例结果的测试。</p>
+<div class="metrics">
+    <span><b>$checks</b>次检查</span><span><b>$topics</b>个课题</span>
+    <span><b>$cases</b>个具名场景</span><span class="$class_name"><b>$failures</b>道异常</span>
+</div>
+</header>
+<section aria-label="练习检索">
+<div class="search" id="filters" hidden>
+<label>查找练习<input id="term" type="search" placeholder="题号、题名、轨道或检查场景" autocomplete="off"></label>
+<label>课题<select id="topic"><option value="">全部课题</option>$options</select></label>
+<label>检查范围<select id="kind">
+<option value="">全部练习</option>
+<option value="issues">有异常</option>
+<option value="judge">判题有更新</option>
+<option value="prompt">题面有更新</option>
+<option value="constant">包含常量反例</option>
+<option value="single">一个场景</option>
+<option value="multiple">多个场景</option>
+</select></label>
+</div>
+<div id="result"><span id="count" aria-live="polite">$total 道练习 · 展开查看场景与题面</span><button id="clear" type="button" hidden>清除筛选</button></div>
+<div class="labels" aria-hidden="true"><span></span><span>题名 / 题号</span><span>课题 / 轨道</span><span>判题反馈</span><span>本次验收</span></div>
+<div id="list">
+$exercises
+</div>
+</section>
+<footer>
+<p>对照 v1.0.2 的原件指纹标识更新。这里只展示内置题面、场景名称和验收结果，不含参考解答或学员数据。</p>
+<p>验收环境为 $runtime。检查次数按提交计，场景数按每份参考解答返回的检查项计。通过有限样例无法保证所有写法都能正确判定。</p>
+</footer>
+</main>
+<script>
+const byId = (id) => document.getElementById(id);
+const term = byId("term"), topic = byId("topic"), kind = byId("kind"), clear = byId("clear");
+const rows = Array.from(byId("list").querySelectorAll("details"));
+function update(){
+    const words = term.value.trim().toLowerCase().split(/\s+/);
+    let visible=0, total=0, cases=0;
+    for(const row of rows){
+        const d=row.dataset;
+        const ok=(!topic.value || d.topic===topic.value) &&
+          (!kind.value || d.flags.split(" ").includes(kind.value)) &&
+          words.every(w => d.search.includes(w));
+        row.hidden=!ok;
+        if(ok){visible++; total+=Number(d.tests); cases+=Number(d.cases)}
+    }
+    byId("count").textContent=visible ? visible+" 道练习 · "+total.toLocaleString("zh-CN")+" 次检查 · "+cases+" 个场景" : "没有符合条件的练习";
+    clear.hidden=!term.value&&!topic.value&&!kind.value;
+}
+term.addEventListener("input",update);
+topic.addEventListener("change",update);
+kind.addEventListener("change",update);
+clear.addEventListener("click",()=>{
+    term.value=topic.value=kind.value="";
+    update();
+    term.focus();
+});
+byId("filters").hidden=false;
+update();
+</script>
+</body>
+</html>

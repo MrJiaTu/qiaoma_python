@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -18,10 +19,61 @@ from .stats import LearningStats, summarize
 
 _TARGETED_LIMIT = 5
 _DEFAULT_GOALS = {"new": 4, "review": 3, "challenge": 1}
+MAX_GOAL = 99
+PREVIOUS_STATE = ".qiaoma-state.previous.json"
+_UNCHECKED = object()
 
 
 class StateReadError(ValueError):
     """已存在的学习记录格式异常，保留原件并由启动入口提供自检命令。"""
+
+
+def unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    """重复字段可能掩盖进度，不能只取 JSON 中的最后一份。"""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("JSON 中有重复字段")
+    return result
+
+
+def _ids(values: list) -> set[str]:
+    if not isinstance(values, list) or any(
+        not isinstance(v, str) or not v for v in values
+    ):
+        raise ValueError("题号列表格式异常")
+    return set(values)
+
+
+def _counts(values: dict) -> Counter[str]:
+    if not isinstance(values, dict) or any(
+        type(n) is not int or n < 0 for n in values.values()
+    ):
+        raise ValueError("次数格式异常")
+    return Counter(values)
+
+
+def write_snapshot(
+    path: Path, content: bytes, *, expected: bytes | None | object = _UNCHECKED
+) -> None:
+    """同目录写完并同步临时文件，成功后一次替换。调用方持有工作区锁。"""
+    temp_path = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            temp_path = Path(temp.name)
+            temp.write(content)
+            temp.flush()
+            os.fsync(temp.fileno())
+        if path.is_symlink():
+            raise StateReadError("进度路径是链接，已取消保存。")
+        # 外部编辑器和同步软件不使用工作区锁。临时文件写完后再核对一次。
+        if expected is not _UNCHECKED:
+            current = path.read_bytes() if path.exists() else None
+            if current != expected:
+                raise ValueError("学习记录已在其他窗口更新，请重新读取后再保存。")
+        temp_path.replace(path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 class State:
@@ -44,21 +96,27 @@ class State:
         self._progress: dict[str, Progress] = {}
         self.daily_goals: dict[str, int] = _DEFAULT_GOALS.copy()
         self._daily: dict[date, dict[str, str]] = {}
-        self._stamp: tuple[int, int] | None = None
+        self._extra: dict = {}
+        self._extra_goals: dict = {}
+        self._stamp: tuple[int, int, int] | None = None
+        self._raw: bytes | None = None
 
     # ---- 持久化 ----
 
     @staticmethod
-    def _file_stamp(path: Path) -> tuple[int, int] | None:
+    def _file_stamp(path: Path) -> tuple[int, int, int] | None:
         try:
             info = path.stat()
         except FileNotFoundError:
             return None
-        return info.st_ino, info.st_mtime_ns
+        return info.st_ino, info.st_mtime_ns, info.st_size
 
     def refreshed(self) -> State:
         """终端界面长时间打开时，识别命令行在此期间保存的进度。"""
-        if self._file_stamp(self._workspace / "state.json") != self._stamp:
+        stamp = self._file_stamp(self._workspace / "state.json")
+        if self._stamp is not None and stamp is None:
+            raise StateReadError("state.json 已在其他窗口移走，请先检查学习目录。")
+        if stamp != self._stamp:
             return State.load(self._workspace)
         return self
 
@@ -67,38 +125,74 @@ class State:
         state_path = Path(workspace) / "state.json"
         stamp = cls._file_stamp(state_path)
         if stamp is None:
+            if (Path(workspace) / PREVIOUS_STATE).exists():
+                raise StateReadError("缺少 state.json，已保留本地进度备份。")
             return cls(workspace, completed=set(), current_id=None)
-        try:
-            data = json.loads(state_path.read_text(encoding="utf-8-sig"))
-            state = cls._from_data(workspace, data)
-        except (ValueError, TypeError, AttributeError, KeyError) as error:
-            raise StateReadError("无法读取 state.json，原记录已保留。") from error
+        state = cls.from_bytes(workspace, state_path.read_bytes())
         state._stamp = stamp
         return state
 
     @classmethod
+    def from_bytes(cls, workspace: Path, content: bytes) -> State:
+        """兼容旧记录，在任何业务操作前统一验证已知结构。"""
+        try:
+            data = json.loads(
+                content.decode("utf-8-sig"), object_pairs_hook=unique_fields
+            )
+            # 拒绝无法无损写回 UTF-8 JSON 的无效转义和非有限数值。
+            json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            state = cls._from_data(workspace, data)
+        except (
+            ValueError,
+            TypeError,
+            AttributeError,
+            KeyError,
+            RecursionError,
+        ) as error:
+            raise StateReadError("无法读取 state.json，原记录已保留。") from error
+        state._raw = content
+        return state
+
+    @classmethod
     def _from_data(cls, workspace: Path, data: dict) -> State:
-        state = cls(workspace, set(data.get("completed", [])), data.get("current"))
+        if not isinstance(data, dict):
+            raise TypeError("进度应为 JSON 对象")
+        data = data.copy()
+        current = data.pop("current", None)
+        if current is not None and not isinstance(current, str):
+            raise ValueError("续学题号格式异常")
+        state = cls(workspace, _ids(data.pop("completed", [])), current)
         # 已有进度的老用户保持原来的启动体验，可以用 qiaoma tour 主动打开引导。
-        state.welcome_seen = data.get("welcome_seen", True)
-        state.favorites = set(data.get("favorites", []))
-        state.mistakes = set(data.get("mistakes", []))
+        state.welcome_seen = data.pop("welcome_seen", True)
+        if type(state.welcome_seen) is not bool:
+            raise ValueError("引导标记格式异常")
+        state.favorites = _ids(data.pop("favorites", []))
+        state.mistakes = _ids(data.pop("mistakes", []))
         # 旧版只有错题集合，无法从每日总量反推出各题错过几次。
-        state.failure_counts = Counter(data.get("failure_counts", {}))
+        state.failure_counts = _counts(data.pop("failure_counts", {}))
         # 旧工作区没有日期记录，保留完成进度，不补造打卡。
         state._activity = {
-            date.fromisoformat(day): Counter(counts)
-            for day, counts in data.get("activity", {}).items()
+            date.fromisoformat(day): _counts(counts)
+            for day, counts in data.pop("activity", {}).items()
         }
         state._progress = {
             key: Progress.load(record)
-            for key, record in data.get("progress", {}).items()
+            for key, record in data.pop("progress", {}).items()
         }
-        state.daily_goals.update(data.get("daily_goals", {}))
-        state._daily = {
-            date.fromisoformat(day): results
-            for day, results in data.get("daily", {}).items()
-        }
+        for key, value in data.pop("daily_goals", {}).items():
+            if key not in _DEFAULT_GOALS:
+                state._extra_goals[key] = value
+            elif type(value) is not int or not 0 <= value <= MAX_GOAL:
+                raise ValueError("每日目标格式异常")
+            else:
+                state.daily_goals[key] = value
+        for day, results in data.pop("daily", {}).items():
+            if not isinstance(results, dict) or any(
+                not isinstance(v, str) for v in results.values()
+            ):
+                raise ValueError("每日练习记录格式异常")
+            state._daily[date.fromisoformat(day)] = results
+        state._extra = data
         return state
 
     @contextmanager
@@ -124,6 +218,7 @@ class State:
     def _write(self) -> None:
         state_path = self._workspace / "state.json"
         payload = {
+            **self._extra,
             "completed": sorted(self.completed),
             "current": self.current_id,
             "welcome_seen": self.welcome_seen,
@@ -131,26 +226,24 @@ class State:
             "mistakes": sorted(self.mistakes),
             "failure_counts": self.failure_counts,
             "progress": {key: p.dump() for key, p in self._progress.items()},
-            "daily_goals": self.daily_goals,
+            "daily_goals": self._extra_goals | self.daily_goals,
             "daily": {day.isoformat(): results for day, results in self._daily.items()},
             "activity": {
                 day.isoformat(): counts for day, counts in self._activity.items()
             },
         }
-        # 在同一目录写完并关闭临时文件后再替换，避免写入中断损坏原进度。
-        temp_path = None
-        try:
-            with NamedTemporaryFile(
-                "w", dir=self._workspace, encoding="utf-8", delete=False
-            ) as temp:
-                temp_path = Path(temp.name)
-                json.dump(payload, temp, ensure_ascii=False, indent=2)
-            stamp = self._file_stamp(temp_path)
-            temp_path.replace(state_path)
-            self._stamp = stamp
-        finally:
-            if temp_path is not None:
-                temp_path.unlink(missing_ok=True)
+        content = json.dumps(
+            payload, ensure_ascii=False, indent=2, allow_nan=False
+        ).encode("utf-8")
+        if self._raw is not None:
+            if state_path.read_bytes() != self._raw:
+                raise ValueError("学习记录已在其他窗口更新，请重新读取后再保存。")
+            if self._raw == content:
+                return  # 打开同一道题时保留上一次真正变更前的备份。
+            write_snapshot(self._workspace / PREVIOUS_STATE, self._raw)
+        write_snapshot(state_path, content, expected=self._raw)
+        self._raw = content
+        self._stamp = self._file_stamp(state_path)
 
     # ---- 进度操作 ----
 
@@ -220,6 +313,25 @@ class State:
             if self.is_done(ex.id) and (self.due_date(ex.id) or day) <= day
         ]
         return sorted(due, key=lambda ex: self.due_date(ex.id) or day)
+
+    def upcoming_review(
+        self, manifest: Manifest, *, today: date | None = None
+    ) -> tuple[date, int] | None:
+        """下一次未来排期和当日题量。旧记录或已移除的题不产生虚假排期。"""
+        day = today or date.today()
+        soonest = None
+        count = 0
+        for ex in manifest.exercises:
+            if ex.id not in self.completed:
+                continue
+            due = self.due_date(ex.id)
+            if due is None or due <= day:
+                continue
+            if soonest is None or due < soonest:
+                soonest, count = due, 1
+            elif due == soonest:
+                count += 1
+        return (soonest, count) if soonest else None
 
     def attempts_on(self, day: date) -> int:
         activity = self._activity.get(day, Counter())
@@ -357,16 +469,15 @@ class State:
         指向「第一个未完成的前驱」而不是「物理前一个题目」，
         这样 completed 有空洞时提示仍指向学员真正该做的题。
         """
-        siblings = manifest.exercises_for(exercise.topic)
-        ids = [ex.id for ex in siblings]
-        try:
-            index = ids.index(exercise.id)
-        except ValueError:
-            return None  # 清单外的题目 id
-        for prev in siblings[:index]:
-            if not self.is_done(prev.id):
-                return prev
-        return None
+        first = None
+        for prev in manifest.exercises:
+            if prev.topic != exercise.topic:
+                continue
+            if prev.id == exercise.id:
+                return first
+            if first is None and prev.id not in self.completed:
+                first = prev
+        return None  # 清单外的题目 id
 
     def is_unlocked(self, manifest: Manifest, exercise: Exercise) -> bool:
         """课题内顺序解锁判定；已完成的题始终可访问。"""
@@ -390,15 +501,37 @@ class State:
 
     def resume_exercise(self, manifest: Manifest) -> Exercise | None:
         """优先续做上次打开的未完成题，失效或锁定时按课程顺序选题。"""
-        if self.current_id and not self.is_done(self.current_id):
+        if self.current_id:
             try:
                 current = manifest.exercise(self.current_id)
             except KeyError:
                 pass
             else:
+                if self.is_done(current.id):
+                    return self.next_pending_after(current, manifest)
                 if self.is_unlocked(manifest, current):
                     return current
         return self.first_pending(manifest)
+
+    def next_pending_after(
+        self, current: Exercise, manifest: Manifest
+    ) -> Exercise | None:
+        """刚通过时和下次启动走同一路径。先补本课题，再向后找，末尾回到开头。"""
+        first = following = None
+        seen = False
+        for ex in manifest.exercises:
+            if ex.id == current.id:
+                seen = True
+                continue
+            if ex.id in self.completed:
+                continue
+            if ex.topic == current.topic:
+                return ex
+            if first is None:
+                first = ex
+            if seen and following is None and self.is_unlocked(manifest, ex):
+                following = ex
+        return following or first
 
     def first_pending(self, manifest: Manifest) -> Exercise | None:
         """按课程顺序返回第一道未完成的题目；全部完成返回 None。"""

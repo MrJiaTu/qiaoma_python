@@ -13,5 +13,5 @@ def longest_common_prefix(strs):
     prefix = strs[0]
     for s in strs[1:]:
         while not s.startswith(prefix):
-            prefix = prefix  # 没有缩短
+            prefix = prefix[1:]  # 从哪一端缩短才能保留前缀？
     return prefix

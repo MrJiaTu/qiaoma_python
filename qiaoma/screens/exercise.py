@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from codecs import BOM_UTF8
 from datetime import date
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.cells import cell_len
-from rich.style import Style
 from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
@@ -18,18 +18,15 @@ from textual.timer import Timer
 from textual.widgets import Static, TextArea
 
 from ..core.manifest import has_reference
+from ..core.pathway import position
 from ..core.plan import GOALS, next_item
 from ..core.reset import AnswerChanged, replace_answer, reset_exercise, save_draft
-from ..core.review import check_review, review_starter, review_status
+from ..core.review import REVIEW_SOURCES, check_review, review_starter, review_status
 from ..core.runner import CheckResult, has_not_done_marker, run_check
 from ..widgets.cases import format_cases
 from ..widgets.editor import PythonEditor
 from ..widgets.progress import StudySummary
-from .handbook import HandbookModal
-from .learning import ReviewModal, StatsModal
-from .plan import PlanModal
-from .reference import ReferenceModal
-from .reset import ResetModal
+from .keys import KeysModal, shortcut_bar
 
 if TYPE_CHECKING:
     from ..app import QiaomaApp
@@ -59,41 +56,7 @@ class Shortcuts(Static):
     """
 
     def on_resize(self, event: Resize) -> None:
-        width = event.size.width
-        wide = width >= 129
-        two_rows = 75 <= width < 96
-        bar = Text()
-        for binding in ExerciseScreen.BINDINGS:
-            if not isinstance(binding, Binding) or not (
-                binding.show or (two_rows and binding.key != "f12")
-            ):
-                continue
-            if two_rows and binding.key == "f10":
-                bar.append("\n")
-            elif bar:
-                bar.append("  " if wide else " ")
-            key = {
-                "escape": "Esc",
-                "ctrl+s": "Ctrl+S",
-                "ctrl+g": "Ctrl+G",
-                "ctrl+r": "Ctrl+R",
-            }.get(binding.key, binding.key.upper())
-            action = binding.action
-            if "." not in action:
-                action = "screen." + action
-            click = {"@click": action}
-            bar.append(
-                f" {key} " if wide else key,
-                Style(
-                    color="#87bfff",
-                    bgcolor="#0b1322" if wide else None,
-                    bold=True,
-                    meta=click,
-                ),
-            )
-            label = "暂停" if binding.key == "f9" else binding.description
-            bar.append(" " + label, Style(meta=click))
-        self.update(bar)
+        self.update(shortcut_bar(ExerciseScreen.BINDINGS, event.size.width))
 
 
 class ResultPanel(Static):
@@ -160,7 +123,9 @@ class ExerciseScreen(Screen):
         Binding("f8", "resume_course", "续学", show=False),
         Binding("f9", "hold", "暂停跳题", priority=True, show=False),
         Binding("f10", "handbook", "手册", priority=True),
+        Binding("f11", "keys", "按键", priority=True),
         Binding("ctrl+g", "plan", "计划", priority=True),
+        Binding("ctrl+b", "backup", "备份", priority=True),
         Binding("ctrl+r", "reference", "参考解答", priority=True, show=False),
         Binding("f12", "save_and_check", "检查", priority=True, show=False),
         Binding("ctrl+s", "save_and_check", "检查", priority=True),
@@ -238,6 +203,29 @@ class ExerciseScreen(Screen):
     def on_resize(self, event: Resize) -> None:
         self.set_class(event.size.width >= 108 and event.size.height >= 26, "wide")
         self._update_title()
+        if event.size.width < 72:
+            self.call_after_refresh(self._focus_prompt)
+
+    def _focus_prompt(self) -> None:
+        """窄屏先显示任务说明。仅调整初始视口，不折叠源码或抢走正在编辑的光标。"""
+        editor = self.editor
+        if (
+            self.size.width >= 72
+            or self._dirty
+            or editor.cursor_location != (0, 0)
+            or editor.scroll_y
+            or editor.selected_text
+        ):
+            return
+        lines = editor.document.lines
+        if not lines or not lines[0].startswith("# ==="):
+            return
+        for index, line in enumerate(lines[:5]):
+            if line.startswith("# 【"):
+                editor.move_cursor((index, 0))
+                offset = editor.wrapped_document.location_to_offset((index, 0))
+                editor.scroll_to(y=offset.y, animate=False, force=True)
+                return
 
     def on_screen_suspend(self) -> None:
         self._stop_timer()
@@ -357,6 +345,8 @@ class ExerciseScreen(Screen):
             self.editor.load_text(source)
         self.editor.border_title = Text(f"{self.exercise_id}.py")
         self.editor.focus()
+        if self.size.width < 72:
+            self.call_after_refresh(self._focus_prompt)
         self._update_title()
         tip = "停笔 2 秒自动检查，也可按 Ctrl+S。"
         if has_not_done_marker(source):
@@ -377,18 +367,41 @@ class ExerciseScreen(Screen):
         stats = app.state.stats(app.manifest)
         level = f"{exercise.difficulty}  ·  " if exercise.difficulty else ""
         mode = "独立副本" if self._is_copy else "Python  ·  4 空格"
-        self.editor.border_subtitle = Text(
-            f"{level}{app.state.mastery(exercise.id)}  ·  {mode}"
+        subtitle = f"{level}{app.state.mastery(exercise.id)}"
+        if self._is_copy or self.size.width >= 50:
+            subtitle += "  ·  " + mode
+        self.editor.border_subtitle = Text(subtitle)
+        width = max(20, (self.size.width or self.app.size.width) - 2)
+        title = Text(" >_ 敲码 ", "bold #0b1322 on #53dfc2")
+        name = Text(
+            "  " + " ".join((exercise.title or exercise.id).split()), "bold #ecf3ff"
         )
-        title = Text()
-        title.append(" >_ 敲码 ", "bold #0b1322 on #53dfc2")
-        if self.size.width >= 66:
-            title.append(f"  {topic.track}  /  {topic.name}  /", "#a2b8d2")
-        title.append(f"  {exercise.title}", "bold #ecf3ff")
+        badges = Text()
         if exercise.id in app.state.favorites:
-            title.append("  ★", "#ffc474")
+            badges.append("  ★", "#ffc474")
         if exercise.id in app.state.mistakes:
-            title.append("  错题", "#ff8e9e")
+            badges.append("  错题", "#ff8e9e")
+        show_number = self.has_class("wide") and not (
+            self._review_source or self._plan_key
+        )
+        right = (
+            f"第 {app.manifest.exercises_for(topic.id).index(exercise) + 1:02d} 题"
+            if show_number
+            else ""
+        )
+        room = (
+            width
+            - title.cell_len
+            - badges.cell_len
+            - (cell_len(right) + 2 if right else 0)
+        )
+        context = "  " + "  /  ".join(p for p in (topic.track, topic.name) if p) + "  /"
+        if width >= 64 and cell_len(context) + name.cell_len <= room:
+            title.append(context, "#a2b8d2")
+            room -= cell_len(context)
+        name.truncate(max(1, room), overflow="ellipsis")
+        title.append_text(name)
+        title.append_text(badges)
         if self._plan_key:
             key = self._plan_key
             count = app.state.daily_counts()[key]
@@ -397,24 +410,26 @@ class ExerciseScreen(Screen):
                 title, f"今日计划 · {GOALS[key]} {count}/{target}", "#87bfff"
             )
         elif self._review_source:
-            name = ReviewModal.SOURCES[self._review_source]
+            name = REVIEW_SOURCES[self._review_source]
             if self._review_source not in ("targeted", "due"):
                 name += "复习"
             index = self._review_ids.index(exercise.id) + 1
             self._append_mode(
                 title, f"{name} {index}/{len(self._review_ids)}", "#ffc474"
             )
-        elif self.has_class("wide"):
-            right = (
-                f"第 {app.manifest.exercises_for(topic.id).index(exercise) + 1:02d} 题"
-            )
-            title.append(" " * max(2, self.size.width - title.cell_len - 11))
+        elif right:
+            title.append(" " * max(2, width - title.cell_len - cell_len(right)))
             title.append(right, "bold #87bfff")
         else:
             done, total = app.state.topic_progress(app.manifest, topic.id)
-            title.append(f"\n 课题 {done}/{total}", "#53dfc2")
-            title.append(f"   总进度 {stats.completed}/{stats.total}", "#a2b8d2")
-            title.append(f"   连续 {stats.streak} 天", "#ffc474")
+            progress = Text(f"课题 {done}/{total}", "#53dfc2")
+            progress.append(f"  总进度 {stats.completed}/{stats.total}", "#a2b8d2")
+            streak = f"  连续 {stats.streak} 天"
+            if progress.cell_len + cell_len(streak) <= width:
+                progress.append(streak, "#ffc474")
+            progress.truncate(width, overflow="ellipsis")
+            title.append("\n")
+            title.append_text(progress)
         self.query_one("#title-bar", TitleBar).update(title)
         if self.has_class("wide"):
             self.query_one(StudySummary).show_progress(
@@ -422,9 +437,15 @@ class ExerciseScreen(Screen):
             )
 
     def _append_mode(self, title: Text, mode: str, color: str) -> None:
-        text = f"{mode}   F8 续学"
-        gap = "   " if title.cell_len + cell_len(text) + 5 <= self.size.width else "\n "
-        title.append(gap + text, f"bold {color}")
+        width = max(20, (self.size.width or self.app.size.width) - 2)
+        suffix = "  F8 续学"
+        if cell_len(mode + suffix) > width:
+            mode = mode.removeprefix("今日计划 · ")
+        label = Text(mode, f"bold {color}")
+        label.truncate(width - cell_len(suffix), overflow="ellipsis")
+        label.append(suffix)
+        title.append("   " if title.cell_len + label.cell_len + 3 <= width else "\n")
+        title.append_text(label)
 
     # ---- 判题 ----
 
@@ -462,7 +483,7 @@ class ExerciseScreen(Screen):
                 if version != self._disk_version:
                     self._show_source(version.decode("utf-8-sig"), version)
                 return True
-            data = self.editor.text.encode("utf-8")
+            data = self._edited_bytes()
             replace_answer(app.workspace, exercise, data, expected=self._disk_version)
             self._disk_version = data
             self._dirty = False
@@ -472,6 +493,12 @@ class ExerciseScreen(Screen):
         except (OSError, UnicodeError) as error:
             self._save_error(error)
         return False
+
+    def _edited_bytes(self) -> bytes:
+        encoding = (
+            "utf-8-sig" if (self._disk_version or b"").startswith(BOM_UTF8) else "utf-8"
+        )
+        return self.editor.text.encode(encoding)
 
     def _save_error(self, error: Exception) -> None:
         self._cancel_pending()
@@ -491,7 +518,7 @@ class ExerciseScreen(Screen):
             source = version.decode("utf-8-sig")
             tip = "已显示最新文件。"
             if self._dirty:
-                path = save_draft(app.workspace, exercise, self.editor.text)
+                path = save_draft(app.workspace, exercise, self._edited_bytes())
                 tip += f"你的代码已另存到学习目录下的 drafts/{path.name}，可打开对照。"
             self._show_source(source, version)
             self.result_panel.show_result("blocked", "文件已在别处修改 · 未覆盖", tip)
@@ -517,9 +544,9 @@ class ExerciseScreen(Screen):
         if revision != self._revision:
             return
         app = self._app_ref
+        path = app.manifest.exercise(self.exercise_id).path(app.workspace)
         if not self._is_copy:
             # 外部编辑器可能在判题子进程运行期间再次保存，过期结果不能算到新答案上。
-            path = app.manifest.exercise(self.exercise_id).path(app.workspace)
             try:
                 if path.read_bytes() != self._disk_version:
                     self._recover_conflict()
@@ -533,6 +560,9 @@ class ExerciseScreen(Screen):
         if result.counts_as_attempt:
             try:
                 with app.state.edit() as state:
+                    # 获取进度锁时可能等过另一窗口的保存，再核对一次磁盘原件。
+                    if not self._is_copy and path.read_bytes() != self._disk_version:
+                        raise AnswerChanged
                     today = date.today()
                     before = state.stats(app.manifest, today=today).achievements
                     was_done = state.is_done(self.exercise_id)
@@ -548,6 +578,9 @@ class ExerciseScreen(Screen):
                         review=self._is_copy,
                         difficulty=app.manifest.exercise(self.exercise_id).difficulty,
                     )
+            except AnswerChanged:
+                self._recover_conflict()
+                return
             except (OSError, ValueError) as error:
                 self.result_panel.show_result("failed", "学习记录未保存", str(error))
                 return
@@ -580,7 +613,9 @@ class ExerciseScreen(Screen):
         else:
             heading = "再试一次 · 已记入错题本"
         problem, _, advice = result.message.partition("\n")
-        message = format_cases(result) if result.cases else Text()
+        message = (
+            format_cases(result, width=self.size.width - 5) if result.cases else Text()
+        )
         if message:
             message.append("\n")
         message.append(problem, "not bold")
@@ -623,7 +658,7 @@ class ExerciseScreen(Screen):
             message.append("   已移出错题本", "#53dfc2")
         if result.cases:
             message.append("\n")
-            message.append_text(format_cases(result))
+            message.append_text(format_cases(result, width=self.size.width - 5))
         due = app.state.due_date(self.exercise_id)
         mastery = app.state.mastery(self.exercise_id)
         message.append(f"\n{mastery}   ·   {review_status(due)}", "#87bfff")
@@ -661,9 +696,7 @@ class ExerciseScreen(Screen):
             )
             message.append("\nF4 回顾课程  ·  F5 查看成就  ·  F7 复习", "bold #87bfff")
         else:
-            next_ex = app.state.next_after(self.exercise_id, app.manifest)
-            if next_ex is None or not app.state.is_unlocked(app.manifest, next_ex):
-                next_ex = app.state.first_pending(app.manifest)
+            next_ex = app.state.next_pending_after(exercise, app.manifest)
             if next_ex is not None:
                 self._next_id = next_ex.id
 
@@ -723,6 +756,8 @@ class ExerciseScreen(Screen):
         elif not has_reference(exercise):
             self.notify("该题没有内置参考解答。")
         elif self._record_help(3):
+            from .reference import ReferenceModal
+
             self.app.push_screen(ReferenceModal(exercise))
 
     def action_reset(self) -> None:
@@ -736,6 +771,8 @@ class ExerciseScreen(Screen):
                 return
             self.notify("已重置复习副本，原答案不变。")
             return
+        from .reset import ResetModal
+
         self.app.push_screen(ResetModal(self.exercise_id), self._confirm_reset)
 
     def _confirm_reset(self, confirmed: bool) -> None:
@@ -749,10 +786,13 @@ class ExerciseScreen(Screen):
         exercise = app.manifest.exercise(self.exercise_id)
         try:
             version = reset_exercise(
-                app.workspace, exercise, expected=self._disk_version
+                app.workspace,
+                exercise,
+                expected=self._disk_version,
+                edited=self._edited_bytes() if self._dirty else None,
             )
             self._show_source(version.decode("utf-8-sig"), version)
-            self.notify("已恢复初始题面，通关记录不变。")
+            self.notify("已恢复初始题面，修改过的代码可在 drafts 中找到。")
         except AnswerChanged:
             self._recover_conflict()
         except (OSError, UnicodeError) as error:
@@ -767,14 +807,55 @@ class ExerciseScreen(Screen):
         self._update_title()
         self.notify("已收藏 · F7 查看收藏夹" if added else "已取消收藏")
 
+    def action_keys(self) -> None:
+        self.app.push_screen(KeysModal())
+
+    def action_backup(self) -> None:
+        from .backup import BackupModal
+
+        if any(w.group == "check" and not w.is_finished for w in self.app.workers):
+            self.notify("正在检查代码，请在结果显示后再打开备份。")
+            return
+        # 打开备份和校验 ZIP 不应触发当前草稿的自动判题。
+        if self._debounce_timer is not None:
+            self._debounce_timer.stop()
+            self._debounce_timer = None
+        self.app.push_screen(
+            BackupModal(
+                self._app_ref.workspace, self._save_for_backup, review=self._is_copy
+            ),
+            self._after_backup,
+        )
+
+    def _save_for_backup(self) -> bool:
+        changed = self._dirty
+        if not self.save_edits():
+            return False
+        if changed:
+            self.result_panel.show_result(
+                "ready", "练习已保存", "未运行代码  ·  Ctrl+S 或 F12 检查"
+            )
+        return True
+
+    def _after_backup(self, _: None) -> None:
+        if self._dirty:
+            self._debounce_timer = self.set_timer(
+                CHECK_DEBOUNCE_SECONDS, self.action_save_and_check
+            )
+
     def action_handbook(self) -> None:
+        from .handbook import HandbookModal
+
         topic = self._app_ref.manifest.exercise(self.exercise_id).topic
         self.app.push_screen(HandbookModal(topic))
 
     def _welcome(self) -> None:
         from .welcome import WelcomeModal
 
-        self.app.push_screen(WelcomeModal(), self._on_welcome)
+        app = self._app_ref
+        target = app.state.resume_exercise(app.manifest)
+        step = position(app.manifest, target) if target else "全课已完成 · F7 复习"
+        self.app.push_screen(WelcomeModal(step), self._on_welcome)
 
     def _on_welcome(self, choice: str | None) -> None:
         if not self._app_ref.refresh_state().welcome_seen:
@@ -787,11 +868,22 @@ class ExerciseScreen(Screen):
             self.action_plan()
 
     def action_plan(self) -> None:
+        from .plan import PlanModal
+
         self.app.push_screen(PlanModal(self._app_ref), self._on_plan)
 
     def _on_plan(self, choice: str | None) -> None:
         if choice == "start":
             self._load_plan_item()
+        elif choice == "resume":
+            self.action_resume_course()
+        elif choice == "review":
+            app = self._app_ref
+            due = app.refresh_state().due_exercises(app.manifest)
+            if due:
+                self._start_review(("due", due[0].id))
+            else:
+                self.action_review()
         elif choice == "map":
             self.action_topic_picker()
         elif choice == "stats":
@@ -812,10 +904,14 @@ class ExerciseScreen(Screen):
         self.load_exercise(exercise.id, plan=key)
 
     def action_stats(self) -> None:
+        from .learning import StatsModal
+
         self._app_ref.refresh_state()
         self.app.push_screen(StatsModal(self._app_ref))
 
     def action_review(self) -> None:
+        from .learning import ReviewModal
+
         self._app_ref.refresh_state()
         self.app.push_screen(ReviewModal(self._app_ref), self._start_review)
 

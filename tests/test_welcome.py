@@ -40,11 +40,12 @@ def test_trial_never_executes_input(tmp_path):
 
 
 @pytest.mark.parametrize("key", ["ctrl+s", "enter", "f12"])
-async def test_trial_uses_selected_sign_and_keeps_input_on_resize(key):
+@pytest.mark.parametrize("width", [32, 40])
+async def test_trial_uses_selected_sign_and_keeps_input_on_resize(key, width):
     app = App()
-    async with app.run_test(size=(40, 16)) as pilot:
+    async with app.run_test(size=(width, 16)) as pilot:
         choices = []
-        screen = WelcomeModal()
+        screen = WelcomeModal("变量与类型 · 第 1/10 题")
         app.push_screen(screen, choices.append)
         await pilot.pause()
         panel = screen.query_one(VerticalScroll)
@@ -56,7 +57,7 @@ async def test_trial_uses_selected_sign_and_keeps_input_on_resize(key):
         await pilot.press("ctrl+s")
         assert panel.max_scroll_y == 0 and "得到 7" in str(note.render())
         await pilot.press("f1")
-        assert "4 + 4 + 4" in str(note.render())
+        assert "4 + 4 + 4" in str(note.render()) and panel.max_scroll_y == 0
         await pilot.press("-", "f2")
         assert code.selected_text == "+"
         await pilot.press("*")
@@ -67,7 +68,7 @@ async def test_trial_uses_selected_sign_and_keeps_input_on_resize(key):
         await pilot.press(key)
         assert "热身通过" in str(screen.query_one("#welcome-body", Static).render())
         assert not code.display and not choices
-        await pilot.resize_terminal(40, 16)
+        await pilot.resize_terminal(width, 16)
         await pilot.pause()
         assert panel.max_scroll_y == 0
         await pilot.press("enter")

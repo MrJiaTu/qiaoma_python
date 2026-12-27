@@ -56,7 +56,9 @@ jobs:
       - name: Bundle the tested wheel and a private CPython runtime
         run: |
           $wheel = (Get-Item dist/*.whl).FullName
-          python tools/build_windows.py --wheel $wheel --out dist
+          python -m pip download --only-binary=:all: --dest wheelhouse $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/build_windows.py --wheel $wheel --out dist --wheelhouse wheelhouse
       - name: Unpack, launch, save progress and check all bundled solutions
         run: |
           $archive = (Get-Item dist/*-windows-x64.zip).FullName
