@@ -13,6 +13,7 @@ from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
+from ..core.display import symbols
 from ..core.report import build_report
 from ..core.review import REVIEW_SOURCES
 from ..widgets.stats import format_stats, render_report
@@ -68,7 +69,7 @@ class StatsModal(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with VerticalScroll() as frame:
             frame.border_title = "Tab 查看学习报告"
-            frame.border_subtitle = "↑↓ 滚动   Esc 返回"
+            frame.border_subtitle = symbols("↑↓ 滚动   Esc 返回")
             # 首帧就有统计内容，后续按弹窗的实际可用宽度重排。
             yield Static(
                 format_stats(self._stats, width=self.app.size.width), id="stats-summary"
@@ -236,9 +237,9 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             note = "这里直接编辑原文件，修改会保存。"
         self.query_one("#review-note", Static).update(Text(note, "#a2b8d2"))
         keys = (
-            "Tab切换 ↑↓选题 Enter开始 Esc返回"
+            symbols("Tab切换 ↑↓选题 Enter开始 Esc返回")
             if tiny
-            else "Tab 切换  ↑↓ 选题  Enter 开始  Esc 返回"
+            else symbols("Tab 切换  ↑↓ 选题  Enter 开始  Esc 返回")
         )
         if width < 32:
             keys = "Tab切换 Enter开始 Esc返回"
@@ -255,7 +256,7 @@ class ReviewModal(ModalScreen[tuple[str, str] | None]):
             for ex in exercises:
                 label = Text(f"{ex.id}   {ex.title}")
                 if self.source == "targeted":
-                    label.append(f"\n  ↳ {self._reasons[ex.id]}")
+                    label.append(f"\n  {symbols('↳')} {self._reasons[ex.id]}")
                 elif self.source == "due":
                     due = self._due_dates[ex.id]
                     label.append(f"   {due:%m/%d} 到期" if due else "   首次复习")

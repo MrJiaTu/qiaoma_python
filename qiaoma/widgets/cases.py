@@ -2,6 +2,7 @@
 
 from rich.text import Text
 
+from ..core.display import symbols
 from ..core.runner import CheckResult
 
 
@@ -11,7 +12,7 @@ def format_cases(result: CheckResult, *, width: int = 80) -> Text:
     used = line.cell_len
     for case in sorted(result.cases, key=lambda case: case.passed):
         icon, color = ("✓", "#53dfc2") if case.passed else ("×", "#ff8e9e")
-        label = Text(f"{icon} {' '.join(case.name.split())}", color)
+        label = Text(f"{symbols(icon)} {' '.join(case.name.split())}", color)
         label.truncate(max(1, width), overflow="ellipsis")
         if used + 3 + label.cell_len > width:
             line.append("\n")

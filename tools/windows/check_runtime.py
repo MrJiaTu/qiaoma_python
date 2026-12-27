@@ -1,18 +1,53 @@
 """由解压后的解释器执行。在原生 Windows 上验证真实欢迎界面和整套判题。"""
 
 import asyncio
+import ctypes
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from textual import events
 from textual.widgets import Input, Static
 
 import qiaoma
 from qiaoma.app import QiaomaApp
+from qiaoma.core.display import PLAIN
 from qiaoma.core.manifest import load_manifest, reference_code
 from qiaoma.core.runner import run_check
 from qiaoma.core.workspace import packaged_curriculum
 from qiaoma.screens.welcome import WelcomeModal
+from qiaoma.widgets import ime
+
+
+async def check_input() -> None:
+    """验证打包后可加载系统编辑框，并在兼容模式下测试中文上屏和撤销。"""
+    if (
+        not ime.WINDOWS
+        or not ime._dialog_template()
+        or not ctypes.windll.user32.DialogBoxIndirectParamW
+    ):
+        raise RuntimeError("免安装版无法加载 Windows 中文输入组件")
+    token = PLAIN.set(True)
+    try:
+        app = QiaomaApp(Path.home() / ".qiaoma")
+        async with app.run_test(size=(40, 16)) as pilot:
+            # 窄屏首帧会把光标移到题目说明。等定位结束再选定插入位置。
+            await pilot.pause()
+            editor = app.screen.editor
+            if editor.styles.border.top[0] != "ascii":
+                raise RuntimeError("字体兼容边框未启用")
+            source = editor.text
+            editor.move_cursor((0, 0))
+            app.post_message(events.Key("ideographic_space", "\u3000"))
+            await pilot.pause()
+            if editor.cursor_location != (0, 1) or editor.text != "\u3000" + source:
+                raise RuntimeError("未能保留全角空格")
+            await pilot.press("ctrl+z", "ctrl+o", "ctrl+o")
+            if not editor.has_focus or editor.text != source:
+                raise RuntimeError("撤销或按键帮助返回后内容异常")
+    finally:
+        PLAIN.reset(token)
+    print("Windows 中文输入组件、字体兼容模式、全角空格和撤销检查通过。")
 
 
 async def capture(path: Path) -> None:
@@ -91,6 +126,7 @@ if __name__ == "__main__":
     ):
         raise RuntimeError("免安装版加载了运行目录以外的 Python 路径")
     asyncio.run(capture(Path(sys.argv[1])))
+    asyncio.run(check_input())
     course = load_manifest(packaged_curriculum())
     if len(course.exercises) != 293:
         raise RuntimeError("免安装包题目数量异常")

@@ -42,6 +42,7 @@ from rich import get_console
 
 from . import __version__
 from .core.commands import command
+from .core.display import PLAIN, symbols
 from .core.manifest import (
     DIFFICULTIES,
     Exercise,
@@ -193,6 +194,7 @@ def _cmd_update_checks(args: argparse.Namespace) -> None:
 
 
 def _cmd_list(args: argparse.Namespace) -> None:
+    from rich import box
     from rich.table import Table
     from rich.text import Text
 
@@ -209,10 +211,13 @@ def _cmd_list(args: argparse.Namespace) -> None:
         ]
         get_console().print(f"{args.difficulty} · 已解锁 {len(exercises)} 题")
         for ex in exercises:
-            mark = "✓" if state.is_done(ex.id) else "·"
+            mark = symbols("✓" if state.is_done(ex.id) else "·")
             get_console().print(Text(f"{mark}  {ex.id}  {ex.title}"))
         return
-    table = Table(title="敲码 · 学习进度")
+    table = Table(
+        title=symbols("敲码 · 学习进度"),
+        box=box.ASCII if PLAIN.get() else box.HEAVY_HEAD,
+    )
     table.add_column("轨道")
     table.add_column("课题")
     table.add_column("进度")
@@ -602,6 +607,8 @@ def _argument_advice(message: str) -> str:
             return "确认操作需完整写出 --yes，文件未更改。"
         if extra.startswith(("-w ", "--workspace ", "--workspace=")):
             return "学习目录请写在子命令之前，例如 -w 目录 next。"
+        if extra.partition(" ")[0] == "--plain":
+            return "字体兼容选项请写在子命令之前，例如 --plain start。"
         return "无法识别参数 " + extra
     if message.startswith("argument "):
         option, _, reason = message.removeprefix("argument ").partition(": ")
@@ -647,6 +654,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--workspace", "-w", metavar="目录", help="指定已有学习目录，放在子命令之前"
+    )
+    parser.add_argument(
+        "--plain",
+        action="store_true",
+        help="用简单边框和符号兼容缺字字体，放在子命令之前",
     )
     sub = parser.add_subparsers(dest="command", title="学习命令", metavar="命令")
 
@@ -784,6 +796,7 @@ def main(argv: list[str] | None = None) -> None:
                 output.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
+    token = PLAIN.set(args.plain)
     try:
         if getattr(args, "path", None) == "":
             raise ValueError("请用 --path 指定非空的学习目录。")
@@ -813,6 +826,8 @@ def main(argv: list[str] | None = None) -> None:
             _suggest("检查学习目录 · ", "doctor", workspace=target)
             _suggest("预览上一次进度 · ", "recover", workspace=target)
         raise SystemExit(1) from error
+    finally:
+        PLAIN.reset(token)
 
 
 if __name__ == "__main__":  # pragma: no cover

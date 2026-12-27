@@ -11,6 +11,7 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
+from ..core.display import symbols
 from ..core.manifest import Exercise, reference_code
 from ..widgets.editor import PythonEditor
 
@@ -74,7 +75,9 @@ class ReferenceModal(ModalScreen[None]):
                 show_line_numbers=True,
                 id="reference-code",
             )
-            yield Static("↑↓ 滚动    Esc 返回做题    不会覆盖你的代码", classes="guide")
+            yield Static(
+                symbols("↑↓ 滚动    Esc 返回做题    不会覆盖你的代码"), classes="guide"
+            )
 
     def action_close(self) -> None:
         self.dismiss(None)

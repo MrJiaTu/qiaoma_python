@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import ClassVar
 
 from rich.text import Text
-from textual import work
+from textual import events, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import VerticalScroll
+from textual.geometry import Offset
 from textual.screen import ModalScreen
 from textual.widgets import Input, Static
 
@@ -24,6 +25,48 @@ from ..core.backup import (
 )
 from ..core.commands import command
 from ..core.workspace import user_path
+from ..widgets import ime
+
+
+class ArchivePath(Input):
+    """跟随路径框的可见光标，保留路径内部的全角空格。"""
+
+    @property
+    def cursor_screen_offset(self) -> Offset:
+        # Textual 在行尾多预留一列以滚动显示光标。输入法需要实际插入点。
+        offset = super().cursor_screen_offset
+        return offset - (1, 0) if self.cursor_position == len(self.value) else offset
+
+    def on_key(self, event: events.Key) -> None:
+        if text := ime.committed_text(self, event):
+            selection = getattr(self, "selection", None)
+            if selection is None or selection.is_empty:
+                self.insert_text_at_cursor(text)
+            else:
+                self.replace(text, *selection)
+        self.call_after_refresh(self._sync_cursor)
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self._sync_cursor)
+
+    def on_input_changed(self) -> None:
+        self.call_after_refresh(self._sync_cursor)
+
+    def _sync_cursor(self) -> None:
+        if not self.is_attached or not self.has_focus or self.app.focused is not self:
+            return
+        # 缩窄窗口时光标索引没变，Input 不会重新滚动到插入点。
+        region = self.content_region
+        if not region.width:
+            return
+        x = self.cursor_screen_offset.x - region.x
+        delta = x - min(max(x, 0), region.width - 1)
+        if delta:
+            if hasattr(self, "view_position"):  # Textual 0.60
+                self.view_position += delta
+            else:
+                self.scroll_x += delta
+        self.app.cursor_position = self.cursor_screen_offset
 
 
 class BackupModal(ModalScreen[None]):
@@ -61,10 +104,12 @@ class BackupModal(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with VerticalScroll() as panel:
             panel.border_title = "敲码 · 备份和恢复"
-            panel.border_subtitle = "Esc 返回"
+            panel.border_subtitle = (
+                "Ctrl+T 中文  Esc 返回" if ime.WINDOWS else "Esc 返回"
+            )
             yield Static(id="archive-message")
             yield Static(id="archive-label")
-            yield Input(id="archive-path")
+            yield ArchivePath(id="archive-path")
             yield Static(id="archive-actions")
 
     def on_mount(self) -> None:

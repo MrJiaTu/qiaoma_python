@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 from textual.widgets import Static
 
+from ..core.display import symbols
+
 if TYPE_CHECKING:
     from ..core.manifest import Manifest
     from ..core.state import State
@@ -40,14 +42,14 @@ class StudySummary(Static):
         block = Text()
         muted = "#a2b8d2"
         teal = "bold #53dfc2"
-        separator = "\n─────────────────────\n"
+        separator = symbols("\n─────────────────────\n")
         block.append("本课题", muted)
         block.append(f"     {done:>2} / {total} 题\n", teal)
         filled = 10 * done // total if total else 0
-        block.append(" ".join(["━"] * filled), teal)
+        block.append(" ".join([symbols("━")] * filled), teal)
         if 0 < filled < 10:
             block.append(" ")
-        block.append(" ".join(["━"] * (10 - filled)), "#37506c")
+        block.append(" ".join([symbols("━")] * (10 - filled)), "#37506c")
         block.append(separator, "#37506c")
         block.append("今日检查", muted)
         block.append(f"     {stats.today_attempts:>5} 次\n", "bold")
@@ -68,6 +70,6 @@ class StudySummary(Static):
             block.append(f"       {count:>5} 题", "bold")
         if stats.next_goal:
             block.append(separator, "#37506c")
-            block.append("★  下一成就\n", "bold #ffc474")
+            block.append(symbols("★  下一成就\n"), "bold #ffc474")
             block.append(stats.next_goal.replace("，", "\n", 1))
         self.update(block)

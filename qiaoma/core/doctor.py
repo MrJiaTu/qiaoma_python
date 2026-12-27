@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from rich.text import Text
 
 from .. import __version__
+from .display import symbols
 from .handbook import handbook
 from .manifest import Exercise, Manifest, load_manifest
 from .runner import run_check
@@ -45,7 +46,7 @@ class _Report:
             False: ("×", "red"),
             None: ("·", "yellow"),
         }[status]
-        self.text.append(f"\n {icon}  {name}   ", f"bold {color}")
+        self.text.append(f"\n {symbols(icon)}  {name}   ", f"bold {color}")
         self.text.append(message)
 
 
@@ -72,13 +73,13 @@ def _environment(report: _Report, encoding: str) -> None:
             False,
         )
     else:
-        report.row("依赖版本", "  ·  ".join(versions))
+        report.row("依赖版本", symbols("  ·  ").join(versions))
 
     if not sys.stdout or not sys.stdout.isatty():
         report.row("终端显示", f"{encoding}  ·  输出已重定向，跳过窗口尺寸检测。", None)
     else:
         width, height = shutil.get_terminal_size()
-        detail = f"{encoding}  ·  {width} × {height}"
+        detail = symbols(f"{encoding}  ·  {width} × {height}")
         if encoding not in ("UTF-8", "UTF8"):
             report.row("终端显示", detail + "  ·  中文乱码时请使用 UTF-8 终端。", None)
         elif width < 80 or height < 24:
@@ -205,7 +206,7 @@ def run_doctor(
             report.text.append("  ·  qiaoma start", "bold green")
     elif show_commands:
         report.text.append(
-            "\n\n 请处理 × 标记的项目，再运行 qiaoma doctor。", "bold red"
+            symbols("\n\n 请处理 × 标记的项目，再运行 qiaoma doctor。"), "bold red"
         )
     if encoding not in {"UTF-8", "UTF8", "未知编码"}:
         # 旧式 Windows 重定向流常为 GBK，可显示中文但不支持勾号。

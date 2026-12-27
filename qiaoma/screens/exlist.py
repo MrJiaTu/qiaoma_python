@@ -14,6 +14,7 @@ from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView
 
+from ..core.display import symbols
 from ..core.manifest import DIFFICULTIES
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -103,13 +104,13 @@ def format_exercise_line(
     code = escape(exercise.id) + " " * (code_width - cell_len(exercise.id))
     badge = " " * (difficulty_width + 2) if difficulty_width else ""
     if not state.is_unlocked(manifest, exercise):
-        return f"[#a2b8d2]🔒 {code}  {badge}???[/]"
+        return f"[#a2b8d2]{symbols('🔒')} {code}  {badge}???[/]"
     if state.is_done(exercise.id):
-        mark = "[#53dfc2]✔[/]"
+        mark = symbols("[#53dfc2]✔[/]")
     elif exercise.id == state.current_id:
-        mark = "[#ffc474]▶[/]"
+        mark = symbols("[#ffc474]▶[/]")
     else:
-        mark = "[#a2b8d2]·[/]"
+        mark = symbols("[#a2b8d2]·[/]")
     level = exercise.difficulty
     if level:
         color = _COLORS.get(level, "#a2b8d2")
@@ -120,7 +121,7 @@ def format_exercise_line(
     if state.is_done(exercise.id) and exercise.id not in state.mistakes:
         line += f"  [#53dfc2]{state.mastery(exercise.id)}[/]"
     if exercise.id in state.favorites:
-        line += "  [#ffc474]★[/]"
+        line += symbols("  [#ffc474]★[/]")
     if exercise.id in state.mistakes:
         line += "  [#ffc474]错题[/]"
     return line
@@ -241,7 +242,7 @@ class ExerciseListModal(ModalScreen[str | None]):
             yield ListView(*self._items(exercises), initial_index=start)
             switch = "[bold #53dfc2]Tab[/] 难度  " if self._can_filter else ""
             yield Label(
-                f"{switch}[bold #53dfc2]↑↓[/] 选题  [bold #53dfc2]Enter[/] 打开  "
+                f"{switch}[bold #53dfc2]{symbols('↑↓')}[/] 选题  [bold #53dfc2]Enter[/] 打开  "
                 "[bold #53dfc2]Esc[/] 返回",
                 classes="guide",
             )

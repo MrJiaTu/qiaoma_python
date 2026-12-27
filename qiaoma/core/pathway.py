@@ -6,6 +6,7 @@ from datetime import date
 
 from rich.text import Text
 
+from .display import symbols
 from .manifest import Exercise, Manifest
 from .state import State
 
@@ -45,7 +46,7 @@ def format_route(
             f"\n\n{i:02d}  {name or '课程'}  {done}/{len(exercises)}", "bold #87bfff"
         )
         if focus is None:
-            view.append("  ✓ 已完成", "#53dfc2")
+            view.append(symbols("  ✓ 已完成"), "#53dfc2")
             continue
         if name in _FOCUS:
             view.append("\n    " + _FOCUS[name], "#a2b8d2")

@@ -13,6 +13,7 @@ from textual.geometry import Size
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
+from ..core.display import symbols
 from ..core.plan import GOALS, adjust_goal, format_plan, next_item
 
 if TYPE_CHECKING:
@@ -36,12 +37,12 @@ def format_plan_keys(width: int, *, can_start: bool) -> Text:
         start = "Enter开始"
         follow = "F7复习 F8续学"
         browse = "F4选课 F5统计 Esc返回"
-    keys = Text(adjust + "\n")
+    keys = Text(symbols(adjust) + "\n")
     if can_start:
         keys.append(start, "bold #0b1322 on #53dfc2")
         keys.append(" " if width < 47 else "  ")
     keys.append(follow, "bold #87bfff")
-    keys.append("\n" + browse)
+    keys.append("\n" + symbols(browse))
     return keys
 
 

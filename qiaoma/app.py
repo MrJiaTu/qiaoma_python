@@ -6,15 +6,31 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
+from rich.segment import Segments
 from rich.text import Text
 from textual.app import App
 from textual.binding import Binding, BindingType
 from textual.screen import Screen
+from textual.scrollbar import ScrollBar, ScrollBarRender
+from textual.widget import Widget
 
 from .core.commands import command
+from .core.display import PLAIN
 from .core.manifest import load_manifest
 from .core.state import State
 from .screens.exercise import ExerciseScreen
+
+
+class _SimpleBar(ScrollBarRender):
+    """保留滑块的颜色和鼠标区域，只更换两端的分数方块。"""
+
+    @classmethod
+    def render_bar(cls, *args, **kwargs) -> Segments:
+        bar = super().render_bar(*args, **kwargs)
+        for i, part in enumerate(bar.segments):
+            if not part.text.isascii():
+                bar.segments[i] = part._replace(text="#" * len(part.text))
+        return bar
 
 
 class QiaomaApp(App):
@@ -60,6 +76,20 @@ class QiaomaApp(App):
     }
     """
 
+    # 兼容样式只叠加在当前应用。各组件仍能直接在普通 Textual App 中使用。
+    _PLAIN_CSS = """
+    #editor, #editor:focus, StudySummary, CoursePanel, ResultPanel,
+    ModalScreen > VerticalScroll, ReviewModal > Vertical, ReferenceModal > Vertical,
+    ReviewModal OptionList, ReviewModal OptionList:focus { border: ascii #37506c; }
+    #welcome-code, #welcome-code:focus, BackupModal Input, ResultPanel.passed {
+        border: ascii #53dfc2;
+    }
+    ResultPanel.failed { border: ascii #ff8e9e; }
+    ResultPanel.blocked, ResetModal > VerticalScroll { border: ascii #ffc474; }
+    HintPanel { border: ascii #87bfff; }
+    CoursePanel ListView:focus > ListItem.-highlight { border-left: ascii #53dfc2; }
+    """
+
     def __init__(
         self,
         workspace: Path,
@@ -71,6 +101,8 @@ class QiaomaApp(App):
         start_plan: bool = False,
     ) -> None:
         super().__init__()
+        if PLAIN.get():
+            self.CSS += self._PLAIN_CSS
         self.workspace = Path(workspace)
         self.manifest = load_manifest(self.workspace)
         self.state = State.load(self.workspace)
@@ -85,6 +117,13 @@ class QiaomaApp(App):
             else show_welcome
         )
         self._start_plan = start_plan
+
+    def _start_widget(self, parent: Widget, widget: Widget) -> None:
+        # Textual 0.60 与 8.x 都在这里动态挂接滚动条，它不在 compose 树中。
+        # 只给当前实例指定渲染器，避免修改其他应用共用的 ScrollBar 类。
+        if PLAIN.get() and isinstance(widget, ScrollBar):
+            widget.renderer = _SimpleBar
+        super()._start_widget(parent, widget)
 
     def accepts_choice(self, screen: Screen) -> bool:
         """只允许栈顶界面处理选题消息，忽略切换界面前排队的重复按键。"""

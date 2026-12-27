@@ -14,6 +14,9 @@ from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
+from ..core.display import symbols
+from ..widgets import ime
+
 _NAMES = {
     "escape": "Esc",
     "ctrl+s": "Ctrl+S",
@@ -40,7 +43,11 @@ def _button(binding: Binding, *, roomy: bool) -> Text:
 
 def shortcut_bar(bindings: list[BindingType], width: int) -> Text:
     """最多两行，压缩时保留检查、退出和完整键位说明的入口。"""
-    actions = {b.key: b for b in bindings if isinstance(b, Binding) and b.key != "f12"}
+    actions = {
+        b.key: b
+        for b in bindings
+        if isinstance(b, Binding) and b.key not in {"f12", "ctrl+o"}
+    }
 
     def row(keys, roomy: bool = False) -> Text:
         return Text("  " if roomy else " ").join(
@@ -74,8 +81,9 @@ def shortcut_bar(bindings: list[BindingType], width: int) -> Text:
 
 def format_key_guide(width: int) -> Text:
     """按中文列宽选择说明，保留整行按键和动作，避免单独折出一个键名。"""
-    rows = (
+    rows = [
         ("Ctrl+S / F12", "立刻保存并检查", "保存检查"),
+        ("F11 / Ctrl+O", "查看或收起按键说明", "按键说明"),
         ("F1", "依次看两条提示，再按收起", "查看提示"),
         ("Ctrl+R", "查看只读参考解答", "参考解答"),
         ("F10", "查手册，不计求助", "查手册"),
@@ -91,7 +99,9 @@ def format_key_guide(width: int) -> Text:
         ("Ctrl+B", "备份学习目录，按 F3 预览和恢复 ZIP", "备份和恢复"),
         ("Esc", "关闭弹窗，做题界面保存并退出", "返回或退出"),
         ("Ctrl+Q", "保存并退出敲码", "保存退出"),
-    )
+    ]
+    if ime.WINDOWS:
+        rows.insert(2, ("Ctrl+T", "用系统输入框插入中文", "中文输入框"))
     body = Text()
     for key, long, short in rows:
         if width < 24:
@@ -119,13 +129,13 @@ class KeysModal(ModalScreen[None]):
     }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape,f11", "close", "返回", priority=True)
+        Binding("escape,f11,ctrl+o", "close", "返回", priority=True)
     ]
 
     def compose(self) -> ComposeResult:
         with VerticalScroll() as panel:
             panel.border_title = "敲码 · 快捷键"
-            panel.border_subtitle = "↑↓ 滚动   Esc 返回"
+            panel.border_subtitle = symbols("↑↓ 滚动   Esc 返回")
             yield Static(format_key_guide(22), id="key-guide")
 
     def on_resize(self, event: Resize) -> None:

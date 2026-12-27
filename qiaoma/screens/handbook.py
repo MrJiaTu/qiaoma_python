@@ -11,6 +11,7 @@ from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
+from ..core.display import symbols
 from ..core.handbook import format_lesson, handbook
 
 
@@ -46,7 +47,7 @@ class HandbookModal(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll() as frame:
-            frame.border_subtitle = "←→ 翻页   ↑↓ 滚动   Esc 返回"
+            frame.border_subtitle = symbols("←→ 翻页   ↑↓ 滚动   Esc 返回")
             yield Static(id="handbook-body")
 
     def on_mount(self) -> None:

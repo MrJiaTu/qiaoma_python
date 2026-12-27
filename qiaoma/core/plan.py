@@ -8,6 +8,7 @@ from datetime import date
 from rich.cells import cell_len
 from rich.text import Text
 
+from .display import symbols
 from .manifest import Exercise, Manifest
 from .state import MAX_GOAL, State
 
@@ -139,9 +140,11 @@ def next_item(
 def _row(goal: _Goal, width: int, selected: bool) -> Text:
     color = _COLORS[goal.key] if goal.target or selected else _MUTED
     if width < 32:
-        row = Text("▸ " if selected else "  ", style="on #213854" if selected else "")
+        row = Text(
+            symbols("▸ ") if selected else "  ", style="on #213854" if selected else ""
+        )
         row.append(GOALS[goal.key], f"bold {color}")
-        count = f"{goal.done}/{goal.target}" if goal.target else "—"
+        count = f"{goal.done}/{goal.target}" if goal.target else symbols("—")
         row.append(" " + count, "bold")
         status = goal.status
         if goal.remaining and goal.exercise:
@@ -156,17 +159,19 @@ def _row(goal: _Goal, width: int, selected: bool) -> Text:
             " " * max(1, width - row.cell_len - cell_len(status)) + status, color
         )
         return row
-    row = Text(" ▸ " if selected else "   ", style="on #213854" if selected else "")
+    row = Text(
+        symbols(" ▸ ") if selected else "   ", style="on #213854" if selected else ""
+    )
     row.append(GOALS[goal.key], f"bold {color}")
-    count = f"{goal.done:>2}/{goal.target:<2}" if goal.target else "  —  "
+    count = f"{goal.done:>2}/{goal.target:<2}" if goal.target else symbols("  —  ")
     if width >= 40:
         size = width - 34
         filled = (
             int(size * min(goal.done, goal.target) / goal.target) if goal.target else 0
         )
         row.append("   ")
-        row.append("━" * filled, color)
-        row.append("─" * (size - filled), "#537190")
+        row.append(symbols("━") * filled, color)
+        row.append(symbols("─") * (size - filled), "#537190")
     row.append("  " + count, "bold" if goal.target else _MUTED)
     status = goal.status
     row.append(" " * max(1, width - row.cell_len - cell_len(status) - 1))
@@ -231,7 +236,7 @@ def format_plan(
                 _MUTED,
             )
     elif target and done == target:
-        view.append("✓ 今日计划已完成", "#53dfc2")
+        view.append(symbols("✓ 今日计划已完成"), "#53dfc2")
     elif target:
         view.append(
             "暂无可安排的题目，可自由选课。"

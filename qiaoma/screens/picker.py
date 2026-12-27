@@ -12,6 +12,7 @@ from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView
 
+from ..core.display import symbols
 from .exlist import CoursePanel, ExerciseListModal
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -30,17 +31,17 @@ class TopicItem(ListItem):
         self.topic_id = topic.id
         name = Text()
         if total and done == total:
-            name.append("✔", style="#53dfc2")
+            name.append(symbols("✔"), style="#53dfc2")
         elif current:
-            name.append("▶", style="#ffc474")
+            name.append(symbols("▶"), style="#ffc474")
         else:
-            name.append("·", style="#a2b8d2")
+            name.append(symbols("·"), style="#a2b8d2")
         name.append(f"  {topic.track}  ", style="#87bfff")
         name.append(topic.name, style="bold" if current else "")
         filled = 10 * done // total if total else 0
         meter = Text("  ")
-        meter.append("━" * filled, style="bold #53dfc2")
-        meter.append("─" * (10 - filled), style="#37506c")
+        meter.append(symbols("━") * filled, style="bold #53dfc2")
+        meter.append(symbols("─") * (10 - filled), style="#37506c")
         super().__init__(
             Label(name, classes="name"),
             Label(f" {done}/{total}", classes="count"),
@@ -128,10 +129,11 @@ class TopicPickerScreen(ModalScreen[str | None]):
         topic = self._app_ref.manifest.topics[index]
         label = self.query_one("#tracks", Label)
         self.query_one("#map-keys", Label).update(
-            "←→轨道 ↑↓课题 Enter选题 Esc返回"
+            symbols("←→轨道 ↑↓课题 Enter选题 Esc返回")
             if label.content_size.width < 40
-            else "[bold #53dfc2]←→[/] 轨道  [bold #53dfc2]↑↓[/] 课题  "
-            "[bold #53dfc2]Enter[/] 选题  [bold #53dfc2]Esc[/] 返回"
+            else symbols(
+                "[bold #53dfc2]←→[/] 轨道  [bold #53dfc2]↑↓[/] 课题  [bold #53dfc2]Enter[/] 选题  [bold #53dfc2]Esc[/] 返回"
+            )
         )
         tracks = Text()
         used = 0

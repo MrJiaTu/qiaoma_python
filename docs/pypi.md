@@ -26,6 +26,8 @@ qiaoma
 
 本版可在做题时按 F11 查看快捷键，用 `qiaoma route` 查看学习路径。升级前按 Ctrl+B 备份答案、检查、草稿和进度。F3 选择已有备份，Enter 校验，F6 恢复到新目录。个人资料请另行保存。
 
+使用本地 1.1.1.dev0 开发包时，若 F11 切换全屏，可按 Ctrl+O 查看按键。Windows 下可在代码和备份路径框按 Ctrl+T 选字。终端字体缺少勾号或边框时，运行 `qiaoma --plain`。公开的 1.1.0 版本尚未包含这些选项。
+
 也可以在命令行执行 `qiaoma backup --output ../qiaoma-backup.zip`。用 `qiaoma restore ../qiaoma-backup.zip --preview` 预览。确认后改用 `--path ../qiaoma-restored`，指定尚不存在的新目录。
 
 只打开可信的工作区和备份。判题会在本机执行练习代码和检查脚本，子进程不提供安全沙箱。

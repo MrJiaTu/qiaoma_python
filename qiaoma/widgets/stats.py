@@ -9,6 +9,7 @@ from rich import get_console
 from rich.cells import cell_len
 from rich.text import Text
 
+from ..core.display import symbols
 from ..core.report import build_report
 
 if TYPE_CHECKING:
@@ -23,7 +24,6 @@ _TEAL = "#53dfc2"
 _BLUE = "#87bfff"
 _GOLD = "#ffc474"
 _MUTED = "#a2b8d2"
-_BAR = " ▁▂▃▄▅▆▇█"
 
 
 def _fit(view: Text, width: int) -> Text:
@@ -40,7 +40,7 @@ def _week_chart(stats: LearningStats, width: int) -> Text:
     peak = max(counts)
     chart = Text()
     chart.append("近 7 天  ", f"bold {_BLUE}")
-    chart.append(f"{week[0][0]:%m/%d} — {week[-1][0]:%m/%d}", _MUTED)
+    chart.append(f"{week[0][0]:%m/%d} {symbols('—')} {week[-1][0]:%m/%d}", _MUTED)
     label = f"共 {sum(counts)} 次检查" if width >= 54 else f"共 {sum(counts)} 次"
     space = width - chart.cell_len - cell_len(label)
     chart.append(" " * space if space >= 1 else "\n")
@@ -52,18 +52,19 @@ def _week_chart(stats: LearningStats, width: int) -> Text:
             chart.append(str(count).center(col), "bold" if count else _MUTED)
         chart.append("\n")
         # 每行 8 级高度。有记录的日期至少显示一格。
+        bars = symbols(" ▁▂▃▄▅▆▇█")
         heights = [max(1, round(n * 24 / peak)) if n else 0 for n in counts]
         for row in (16, 8, 0):
             for i, height in enumerate(heights):
-                mark = _BAR[max(0, min(height - row, 8))] * (col - 2)
+                mark = bars[max(0, min(height - row, 8))] * (col - 2)
                 if not height and not row:
-                    mark = "─" * (col - 2)
+                    mark = symbols("─") * (col - 2)
                 color = _TEAL if i == 6 else _BLUE
                 chart.append(mark.center(col), color if height else _MUTED)
             chart.append("\n")
     else:
         chart.append("\n完成一次检查即可打卡。\n", _MUTED)
-        chart.append(("─" * (col - 2)).center(col) * 7 + "\n", _MUTED)
+        chart.append((symbols("─") * (col - 2)).center(col) * 7 + "\n", _MUTED)
     for i, (day, _) in enumerate(week):
         day_name = "一二三四五六日"[day.weekday()]
         if col < 5:
@@ -83,16 +84,16 @@ def format_stats(stats: LearningStats, *, width: int | None = None) -> Text:
     view.append("学习统计", "bold")
     view.append(" " * max(2, width - 20))
     if stats.today_attempts:
-        view.append("✓ 今日已打卡", f"bold {_TEAL}")
+        view.append(symbols("✓ 今日已打卡"), f"bold {_TEAL}")
     else:
-        view.append("○ 今日待打卡", _GOLD)
+        view.append(symbols("○ 今日待打卡"), _GOLD)
     ratio = stats.completed / stats.total if stats.total else 0
     label = f"总进度 {stats.completed}/{stats.total}"
     bar_width = max(4, width - cell_len(label) - 10)
     filled = max(1, int(bar_width * ratio)) if stats.completed else 0
     view.append(f"\n\n{label}  ", "bold")
-    view.append("━" * filled, _TEAL)
-    view.append("─" * (bar_width - filled), _MUTED)
+    view.append(symbols("━") * filled, _TEAL)
+    view.append(symbols("─") * (bar_width - filled), _MUTED)
     view.append(f"  {ratio:>6.1%}\n", f"bold {_TEAL}")
     check = "" if narrow else "检查"
     view.append(
@@ -109,7 +110,9 @@ def format_stats(stats: LearningStats, *, width: int | None = None) -> Text:
     if stats.achievements:
         for i, badge in enumerate(stats.achievements):
             if i:
-                view.append("  ·  " if i % (2 if narrow else 3) else "\n      ", _MUTED)
+                view.append(
+                    symbols("  ·  ") if i % (2 if narrow else 3) else "\n      ", _MUTED
+                )
             view.append(badge)
     else:
         view.append("尚未解锁", _MUTED)
@@ -124,17 +127,17 @@ def _heatmap(report: LearningReport, width: int) -> Text:
     days = report.recent
     active = sum(count > 0 for _, count in days)
     view = Text("近 30 天热力图  ", f"bold {_BLUE}")
-    view.append(f"{days[0][0]:%m/%d} — {days[-1][0]:%m/%d}", _MUTED)
+    view.append(f"{days[0][0]:%m/%d} {symbols('—')} {days[-1][0]:%m/%d}", _MUTED)
     label = f"活跃 {active} 天"
     space = width - view.cell_len - cell_len(label)
     view.append(" " * space if space >= 1 else "\n")
     view.append(label + "\n", "bold")
     levels = (
-        ("·", _MUTED, "0"),
-        ("░", _BLUE, "1"),
-        ("▒", _BLUE, "2–4"),
-        ("▓", _TEAL, "5–9"),
-        ("█", _TEAL, "10+"),
+        (symbols("·"), _MUTED, "0"),
+        (symbols("░"), _BLUE, "1"),
+        (symbols("▒"), _BLUE, symbols("2–4")),
+        (symbols("▓"), _TEAL, symbols("5–9")),
+        (symbols("█"), _TEAL, "10+"),
     )
     for i, (_, count) in enumerate(days):
         if width < 35 and i == 15:
@@ -179,8 +182,8 @@ def _topic_table(report: LearningReport, width: int) -> Text:
         if bar:
             size = bar - 2
             filled = round(size * ratio)
-            view.append("  " + "━" * filled, _TEAL)
-            view.append("─" * (size - filled), "#45617f")
+            view.append("  " + symbols("━") * filled, _TEAL)
+            view.append(symbols("─") * (size - filled), "#45617f")
         done = f"{topic.completed}/{topic.total}"
         view.append(f"{done:>7}  {topic.mastered:>5}", _MUTED)
         view.append(f"{ratio:>9.0%}", f"bold {_TEAL}" if ratio else _MUTED)
@@ -210,7 +213,9 @@ def render_report(report: LearningReport, *, width: int) -> Text:
     if weak:
         view.append("优先订正，再看错误次数", _MUTED)
         for i, topic in enumerate(weak, 1):
-            label = f"待订正 {topic.pending} 题   错误 {topic.failures or '—'} 次"
+            label = (
+                f"待订正 {topic.pending} 题   错误 {topic.failures or symbols('—')} 次"
+            )
             view.append(f"\n{i}. ", _GOLD)
             name = Text(topic.name)
             name.truncate(

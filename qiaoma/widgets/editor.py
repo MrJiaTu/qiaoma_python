@@ -8,9 +8,12 @@ from pygments.lexers.python import PythonLexer
 from pygments.token import Comment, Keyword, Name, Number, Operator, String
 from rich.style import Style
 from rich.text import Text
+from textual import events
 from textual.message import Message
 from textual.widgets import TextArea
 from textual.widgets.text_area import TextAreaTheme
+
+from .ime import committed_text
 
 _THEME = TextAreaTheme(
     name="qiaoma",
@@ -98,6 +101,26 @@ class PythonEditor(TextArea):
         super().__init__(text, **kwargs)
         self.register_theme(_THEME)
         self.theme = _THEME.name
+
+    def on_key(self, event: events.Key) -> None:
+        if not self.read_only and (text := committed_text(self, event)):
+            self.replace(text, *self.selection, maintain_selection_offset=False)
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self.sync_input_cursor)
+
+    def on_focus(self) -> None:
+        self.call_after_refresh(self.sync_input_cursor)
+
+    def sync_input_cursor(self) -> None:
+        """软换行完成后重新定位终端光标。输入法用它定位候选窗。"""
+        # 旧版 Textual 的卸载回调中 is_mounted 仍可能为真。
+        if not self.is_attached or not self.has_focus or self.app.focused is not self:
+            return
+        self.scroll_cursor_visible(animate=False)
+        if self.app.cursor_position != self.cursor_screen_offset:
+            self.app.cursor_position = self.cursor_screen_offset
+            self.refresh()
 
     def post_message(self, message: Message) -> bool:
         # TextArea 在载入、编辑、撤销和重做后都发送 Changed。在消息入队时失效，

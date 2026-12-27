@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .display import symbols
 from .locking import workspace_lock
 from .manifest import Exercise, Manifest
 from .mastery import Progress
@@ -525,7 +526,7 @@ class State:
         blocking = self.blocking_exercise(manifest, exercise)
         if blocking is None:
             return None
-        return f"🔒 该题未解锁：先完成 {blocking.id} {blocking.title}"
+        return f"{symbols('🔒')} 该题未解锁：先完成 {blocking.id} {blocking.title}"
 
     # ---- 题目导航 ----
 

@@ -17,12 +17,14 @@ from textual.screen import Screen
 from textual.timer import Timer
 from textual.widgets import Static, TextArea
 
+from ..core.display import symbols
 from ..core.manifest import has_reference
 from ..core.pathway import position
 from ..core.plan import GOALS, next_item
 from ..core.reset import AnswerChanged, replace_answer, reset_exercise, save_draft
 from ..core.review import REVIEW_SOURCES, check_review, review_starter, review_status
 from ..core.runner import CheckResult, has_not_done_marker, run_check
+from ..widgets import ime
 from ..widgets.cases import format_cases
 from ..widgets.editor import PythonEditor
 from ..widgets.progress import StudySummary
@@ -159,6 +161,7 @@ class ExerciseScreen(Screen):
         Binding("f9", "hold", "暂停跳题", priority=True, show=False),
         Binding("f10", "handbook", "手册", priority=True),
         Binding("f11", "keys", "按键", priority=True),
+        Binding("ctrl+o", "keys", "按键", priority=True, show=False),
         Binding("ctrl+g", "plan", "计划", priority=True),
         Binding("ctrl+b", "backup", "备份", priority=True),
         Binding("ctrl+r", "reference", "参考解答", priority=True, show=False),
@@ -271,6 +274,8 @@ class ExerciseScreen(Screen):
 
     def on_screen_resume(self) -> None:
         self._schedule_advance()
+        for editor in self.query(PythonEditor):
+            editor.call_after_refresh(editor.sync_input_cursor)
 
     def _schedule_advance(self) -> None:
         if (
@@ -400,11 +405,14 @@ class ExerciseScreen(Screen):
         exercise = app.manifest.exercise(self.exercise_id)
         topic = next(t for t in app.manifest.topics if t.id == exercise.topic)
         stats = app.state.stats(app.manifest)
-        level = f"{exercise.difficulty}  ·  " if exercise.difficulty else ""
-        mode = "独立副本" if self._is_copy else "Python  ·  4 空格"
+        gap = symbols("  ·  ")
+        level = exercise.difficulty + gap if exercise.difficulty else ""
+        mode = "独立副本" if self._is_copy else "Python" + gap + "4 空格"
         subtitle = f"{level}{app.state.mastery(exercise.id)}"
         if self._is_copy or self.size.width >= 50:
-            subtitle += "  ·  " + mode
+            subtitle += gap + mode
+        if ime.WINDOWS and cell_len(subtitle) + 24 <= self.size.width:
+            subtitle += gap + "Ctrl+T 中文输入"
         self.editor.border_subtitle = Text(subtitle)
         width = max(20, (self.size.width or self.app.size.width) - 2)
         title = Text(" >_ 敲码 ", "bold #0b1322 on #53dfc2")
@@ -413,7 +421,7 @@ class ExerciseScreen(Screen):
         )
         badges = Text()
         if exercise.id in app.state.favorites:
-            badges.append("  ★", "#ffc474")
+            badges.append(symbols("  ★"), "#ffc474")
         if exercise.id in app.state.mistakes:
             badges.append("  错题", "#ff8e9e")
         show_number = self.has_class("wide") and not (
@@ -674,7 +682,7 @@ class ExerciseScreen(Screen):
             message.append("\n建议  ", "bold #87bfff")
             message.append(advice)
         for badge in badges:
-            message.append(f"\n★  解锁成就 · {badge}", "bold #ffc474")
+            message.append(f"\n{symbols('★')}  解锁成就 · {badge}", "bold #ffc474")
         self.result_panel.show_result(result.status, heading, message)
 
     def _show_success(
@@ -701,7 +709,7 @@ class ExerciseScreen(Screen):
         ):
             heading = "全课通关"
         message = Text()
-        message.append("✓ 全部检查通过", "bold #53dfc2")
+        message.append(symbols("✓ 全部检查通过"), "bold #53dfc2")
         message.append(
             f"   课题 {done}/{total}   总进度 {stats.completed}/{stats.total}"
         )
@@ -716,9 +724,14 @@ class ExerciseScreen(Screen):
         if review_note:
             message.append(f"\n{review_note}", "#ffc474")
         elif not self._is_copy and (due is None or due <= date.today()):
-            message.append("\n按 F7 → D，选题后按 Enter 从副本重做。", "#ffc474")
+            message.append(
+                symbols("\n按 F7 → D，选题后按 Enter 从副本重做。"), "#ffc474"
+            )
         if badges:
-            message.append("\n★ 解锁成就   " + "  ·  ".join(badges), "bold #ffc474")
+            message.append(
+                symbols("\n★ 解锁成就   ") + symbols("  ·  ").join(badges),
+                "bold #ffc474",
+            )
 
         if self._plan_key:
             item = next_item(app.state, app.manifest)
@@ -753,9 +766,9 @@ class ExerciseScreen(Screen):
 
         if self._next_id:
             target = app.manifest.exercise(self._next_id)
-            message.append("\n→ 下一题     ", "bold #87bfff")
+            message.append(symbols("\n→ 下一题     "), "bold #87bfff")
             message.append(target.title or target.id)
-        self.result_panel.show_result("passed", f"✓  {heading}", message)
+        self.result_panel.show_result("passed", f"{symbols('✓')}  {heading}", message)
         if self._next_id:
             self.result_panel.border_subtitle = "即将自动跳转 · F9 暂停"
             self._schedule_advance()

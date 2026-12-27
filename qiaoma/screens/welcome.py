@@ -14,6 +14,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Static, TextArea
 from textual.widgets.text_area import Selection
 
+from ..core.display import symbols
 from ..widgets.editor import PythonEditor
 
 _TRIAL = "total = 3 + 4"
@@ -151,10 +152,10 @@ class WelcomeModal(ModalScreen[str]):
         for i, name in enumerate(labels):
             if i:
                 steps.append(
-                    " ── " if compact else "   ━━━━━━━━━━   ",
+                    symbols(" ── ") if compact else symbols("   ━━━━━━━━━━   "),
                     _TEAL if i <= self._step else "#37506c",
                 )
-            label = ("✓" if i < self._step else str(i + 1)) + " " + name
+            label = (symbols("✓") if i < self._step else str(i + 1)) + " " + name
             steps.append(
                 f" {label} " if not compact else label,
                 "bold #0b1322 on #53dfc2" if i == self._step else _MUTED,
@@ -193,8 +194,8 @@ class WelcomeModal(ModalScreen[str]):
             keys.append(" Enter 检查 ", "bold #0b1322 on #53dfc2")
             keys.append(" F1 提示 F2 重来" if narrow else "  F1 提示  F2 重来")
         else:
-            body.append("✓  热身通过", f"bold {_TEAL}")
-            body.append("    3 × 4 = 12 支" + gap, f"bold {_GOLD}")
+            body.append(symbols("✓  热身通过"), f"bold {_TEAL}")
+            body.append(symbols("    3 × 4 = 12 支") + gap, f"bold {_GOLD}")
             if self._next_step:
                 step = Text(self._next_step, f"bold {_BLUE}")
                 step.truncate(max(22, self.size.width - 9), overflow="ellipsis")
@@ -213,9 +214,9 @@ class WelcomeModal(ModalScreen[str]):
             body.append("F4     ", f"bold {_BLUE}")
             body.append("在地图上自由选课。")
             if not compact:
-                body.append("\nF7 → D ", f"bold {_BLUE}")
+                body.append(symbols("\nF7 → D "), f"bold {_BLUE}")
                 body.append("首次通过后，第二天从副本复习。")
-                body.append("\nF11    ", f"bold {_BLUE}")
+                body.append("\nF11 或 Ctrl+O  ", f"bold {_BLUE}")
                 body.append("查看全部按键。")
             self._note("代码和进度保存在本机。", _TEAL)
             keys.append(" Enter 开始练习 ", "bold #0b1322 on #53dfc2")

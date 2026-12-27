@@ -126,6 +126,33 @@ def _learner_line(error: BaseException, exercise_path: str) -> int | None:
     return line
 
 
+def _punctuation_tip(error: SyntaxError) -> str | None:
+    """只跟随解析器明确指出的非法字符，不能猜测或改写字符串和注释。"""
+    text = error.text or ""
+    index = (error.offset or 0) - 1
+    message = error.msg or ""
+    if message.startswith("invalid ") and message.endswith(" literal"):
+        # Python 3.10 会把紧跟数字的中文逗号定位到数字的末位。
+        index += 1
+    elif not message.startswith(
+        ("invalid character ", "invalid non-printable character ")
+    ):
+        return None
+    if not 0 <= index < len(text):
+        return None
+    mark = text[index]
+    if mark == "\u3000":
+        return "这里是全角空格，请切到半角输入，改用半角空格。"
+    replacement = {"“": '"', "”": '"', "‘": "'", "’": "'", "。": "."}.get(mark)
+    if mark in "，：；（）＝＋－＊／％＜＞！［］｛｝＃":
+        replacement = chr(ord(mark) - 0xFEE0)
+    if replacement:
+        return (
+            f"这里的 {mark} 是中文标点，请切到英文输入，改用半角 {replacement} 再检查。"
+        )
+    return None
+
+
 def _feedback(error: BaseException, exercise_path: str) -> str:
     """定位最内层的学员代码，不展示检查文件的源码、行号或调用栈。"""
     line = _learner_line(error, exercise_path)
@@ -141,6 +168,9 @@ def _feedback(error: BaseException, exercise_path: str) -> str:
     message = f"{where}{type(error).__name__}"
     if detail:
         message += f"：{detail}"
+    if isinstance(error, SyntaxError) and error.filename == exercise_path:
+        if tip := _punctuation_tip(error):
+            return f"{message}\n{tip}"
     for kind, tip in _TIPS.items():
         if isinstance(error, kind):
             return f"{message}\n{tip}"
