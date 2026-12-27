@@ -42,15 +42,15 @@
 <details>
 <summary>使用 pip 或 uv 安装</summary>
 
-v1.1.0 通过 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 分发。安装时需要联网下载依赖。使用 pip 时，建议先激活虚拟环境。
+可以从 [PyPI](https://pypi.org/project/qiaoma/1.1.0/) 安装 v1.1.0，也可以从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载同一份 wheel。安装时需要联网下载依赖。使用 pip 时，建议先激活虚拟环境。
 
 ```bash
-python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl
+python -m pip install qiaoma==1.1.0
 qiaoma doctor
 qiaoma
 ```
 
-使用 uv 时可以运行 `uv tool install` 并在后面加上同一个 wheel 地址。
+使用 uv 时运行 `uv tool install qiaoma==1.1.0`。
 
 </details>
 

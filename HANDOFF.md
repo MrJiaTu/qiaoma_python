@@ -2,6 +2,28 @@
 
 记录日期 2026-12-27。维护入口为 [AGENTS.md](AGENTS.md) 与 [TASKS.md](TASKS.md)。
 
+## 1.1.0 已发布
+
+发布提交 [`d6e058e`](https://github.com/MrJiaTu/qiaoma_python/commit/d6e058e15f25a0fde59da2c2b23d064398fc5c8a) 对应 [GitHub v1.1.0](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 和 [PyPI 1.1.0](https://pypi.org/project/qiaoma/1.1.0/)。后续工作流和文档提交不改变这个标签。使用者可以在虚拟环境运行 `python -m pip install qiaoma==1.1.0`。
+
+1. 开发分支的[测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52101656888)、[打包](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52101656877)和主分支的[测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52102702874)、[打包](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52102702841)均通过。每次 Linux 3.10 / 3.13 / 3.14、Windows 3.13、macOS 3.13 五组各通过 909 项，没有跳过。另核对 293 道练习、837 个场景、1,269 个提交结果，以及分发包和 Windows 内置解答。
+2. [生成发布草稿](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52103660476)时复用主分支验收附件。核对 ZIP、wheel、源码包、欢迎页和校验文件，发布后再从公开地址下载比对。正式 ZIP 在本机复测全部 293 份解答及离线操作通过，启动器未签名。
+3. 在 `publish-pypi.yml` 固定两份公开发行文件的 SHA-256，[先校验](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52103950735)，再通过 [可信发布](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52104025478) 上传。PyPI 文件与 GitHub 附件逐字节相同。在新的虚拟环境仅使用官方 PyPI 安装敲码和全部运行依赖，包摘要、依赖、命令入口、自检均通过。第二个环境从正式索引按摘要安装 wheel，使用本地已验收的运行依赖，复测学习路径、备份、只读预览及恢复。
+
+| 分发文件 | SHA-256 |
+| --- | --- |
+| `qiaoma-1.1.0-windows-x64.zip` | `fc2b20c2864693dd079dbe82a75056fe8baba158557b8e0c88c889d71417209a` |
+| `qiaoma-1.1.0-py3-none-any.whl` | `8397d235a97891a9ad8cec06fd33ab6e83eab297b90fa58123a94becbce8d9f3` |
+| `qiaoma-1.1.0.tar.gz` | `ec8db97010339e0b9fec331fda9f79d78da6867c63352af905cf02426a410e00` |
+
+### 本机复核与局限
+
+- Windows Python 3.10 至 3.14 和最低依赖各 903 通过、6 个符号链接用例因权限限制跳过。3.10 和 3.14 使用已核对的源码包。第一次 3.14 测试期间切换了工作树，`algo_sort07` 和 `algo_sort08` 误收错误提交。旧版检查文件可复现，新版正确拒绝。固定目录后 84 项专项和全量复测通过。今后有测试进程运行时，不在该进程的工作树切换分支。
+- v1.0.2 存档读回、两版开发包的双向备份及 10 条升级路径均通过。使用免安装版实际输入中文，备份、恢复、重启后再次切题。原目录、备份、恢复目录的 589 个文件一致。伪终端确认快速按两次 Enter 后只打开一层子列表。图形输入法候选框与具体字体仍需在对应终端实测。
+- 本机 CPython 3.12 预热后取 7 轮中位数，单位为毫秒。版本查询 220.804，续学 272.431，今日计划 308.243，计划首屏 639.525，进程内选题 0.111，重复初始化 136.81。基线见下方历史记录。环境负载会影响结果。
+
+下一轮先保留本次发布的原件指纹，以 `v1.1.0` 增加一代升级验证，再调整已有题面和判题。任务顺序见 [TASKS.md](TASKS.md)。
+
 ## 1.1.0 发布验收
 
 本次发布范围为主分支、GitHub 正式版和 PyPI 的同版 wheel 与源码包。保留历史下载和版本标签。Windows 程序未签名。本版继续支持 Python 3.10 及以上，练习、判题、备份和复习均可离线完成。

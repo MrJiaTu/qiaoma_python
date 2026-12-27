@@ -80,15 +80,17 @@
 
 ## 用 pip 或 uv 安装
 
-需要 Python 3.10 或更高版本。激活虚拟环境后运行以下命令，首次安装需联网获取依赖。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
+需要 Python 3.10 或更高版本。激活虚拟环境后用以下命令从 [PyPI](https://pypi.org/project/qiaoma/1.1.0/) 安装，首次安装需联网获取依赖。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
 
 ```bash
-python -m pip install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl
+python -m pip install qiaoma==1.1.0
 qiaoma doctor
 qiaoma
 ```
 
-使用 uv 时也可以执行 `uv tool install https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
+也可从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载 [wheel](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl)，把命令中的 `qiaoma==1.1.0` 换成本地文件路径。
+
+使用 uv 时也可以执行 `uv tool install qiaoma==1.1.0`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
 
 ## 备份和恢复
 
@@ -142,7 +144,7 @@ qiaoma -w "D:\我的练习" recover
 如果用 pip 安装，请激活原虚拟环境，**进入原来的学习目录**，再更新程序并自检。
 
 ```bash
-python -m pip install --upgrade https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl
+python -m pip install --upgrade qiaoma==1.1.0
 qiaoma --version
 qiaoma doctor
 ```
