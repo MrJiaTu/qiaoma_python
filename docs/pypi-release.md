@@ -4,6 +4,10 @@
 
 发布页的 `qiaoma-1.1.1.tar.gz` 是供 pip 安装的 Python 源码分发包，随附独立的安装说明。也可直接安装 wheel。需要查看完整文档和离线图集时，请下载 [GitHub 源码 ZIP](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.1.zip)。Windows x64 学员可直接使用 [免安装版](guide.md#第一次使用)。
 
+## 1.1.1 发布记录
+
+[只校验](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52292031020)与[正式上传](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52292163082)均通过。[PyPI 1.1.1 发行文件](https://pypi.org/project/qiaoma/1.1.1/#files)与 [GitHub v1.1.1 附件](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) 逐字节一致。安装与恢复结果见[交接记录](../HANDOFF.md#pypi-和下载复验)。
+
 ## 1.1.0 首发记录
 
 [只校验](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52103950735)通过后，[正式上传](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52104025478)复核了相同附件并上传。[PyPI 上的两份文件](https://pypi.org/project/qiaoma/1.1.0/#files) 与 [GitHub 发布附件](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 逐字节一致，安装命令见[使用手册](guide.md#用-pip-或-uv-安装)。后续版本须重新固定已发布附件的摘要并取得发布确认。

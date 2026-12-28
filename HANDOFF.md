@@ -16,9 +16,13 @@
 | `qiaoma-1.1.1-py3-none-any.whl` | `116f740ea7cdff0d3a0675525d507a83383b47abb34b96fea7c2d1305a55d5d1` |
 | `qiaoma-1.1.1.tar.gz` | `8ba78f3855239ba4b5245c08016354817a21fd63e7c26cfe02cff867a7be29bc` |
 
-### 发布准备
+### PyPI 和下载复验
 
-已获授权按开发分支、主分支、GitHub Releases、PyPI 的顺序发布 1.1.1。远程基线为 `a80b2d7`，上次正式版为 1.1.0。保留既有发布记录，复用主分支同提交的验收产物。暂不签名。
+[4798880](https://github.com/MrJiaTu/qiaoma_python/commit/479888032fdf9716adbe40fa2e11a3a22394c355) 固定上述两份 Python 文件摘要。[只校验](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52292031020)核对通过且跳过上传后，[正式任务](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52292163082)通过仅限 `main` 的可信发布环境上传。公开索引首次查询仍显示旧版本，稍后重查已列出 [PyPI 1.1.1](https://pypi.org/project/qiaoma/1.1.1/)。下载的 wheel 和源码分发包与 GitHub 附件逐字节一致。
+
+Windows 上在两个临时环境复核。其一仅从 PyPI 安装敲码和 9 个依赖，检查包来源、版本、依赖、命令入口和自检。其二从 PyPI 按摘要安装 wheel，使用本地依赖库，验证中文路径、学习路径、备份、只读预览和新目录恢复，587 个文件逐字节一致。另在本机解压公开发布的 Windows 同一份 ZIP，复测上述免安装验收项目，全部通过。
+
+后续升级前请在发布分支核对新版本、标签和发行文件摘要。若修改课程，补测从 v1.1.1 升级，其课程内容与 v1.1.0 一致。
 
 ## 1.1.1.dev0 · Windows 中文输入和字体兼容
 
