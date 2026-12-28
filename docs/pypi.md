@@ -4,16 +4,16 @@
 
 没有 AI 补全或代写。安装完成后，编辑器、手册、提示、参考解答和判题都能离线使用。答案和进度保存在本机。
 
-[使用手册](https://github.com/MrJiaTu/qiaoma_python/blob/main/docs/guide.md) · [Windows 免安装版](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) · [操作图集（含示例解法）](https://github.com/MrJiaTu/qiaoma_python/blob/v1.1.0/docs/v1.0.0.md)
+[使用手册](https://github.com/MrJiaTu/qiaoma_python/blob/main/docs/guide.md) · [Windows 免安装版](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) · [操作图集（含示例解法）](https://github.com/MrJiaTu/qiaoma_python/blob/v1.1.1/docs/v1.0.0.md)
 
-![敲码热身题 · 试写一行彩笔算式](https://raw.githubusercontent.com/MrJiaTu/qiaoma_python/v1.1.0/docs/images/v1.0.0/trial.png)
+![敲码热身题 · 试写一行彩笔算式](https://raw.githubusercontent.com/MrJiaTu/qiaoma_python/v1.1.1/docs/images/v1.0.0/trial.png)
 
 ## 开始练习
 
-需要 Python 3.10 或更高版本。建议先激活虚拟环境。首次安装需要联网获取依赖。也可以把命令中的 `qiaoma==1.1.0` 换成从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载的 `.whl` 文件路径。
+需要 Python 3.10 或更高版本。建议先激活虚拟环境。首次安装需要联网获取依赖。也可以把命令中的 `qiaoma==1.1.1` 换成从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) 下载的 `.whl` 文件路径。
 
 ```bash
-python -m pip install qiaoma==1.1.0
+python -m pip install qiaoma==1.1.1
 qiaoma doctor
 qiaoma
 ```
@@ -26,7 +26,7 @@ qiaoma
 
 本版可在做题时按 F11 查看快捷键，用 `qiaoma route` 查看学习路径。升级前按 Ctrl+B 备份答案、检查、草稿和进度。F3 选择已有备份，Enter 校验，F6 恢复到新目录。个人资料请另行保存。
 
-使用本地 1.1.1.dev0 开发包时，若 F11 切换全屏，可按 Ctrl+O 查看按键。Windows 下可在代码和备份路径框按 Ctrl+T 选字。终端字体缺少勾号或边框时，运行 `qiaoma --plain`。公开的 1.1.0 版本尚未包含这些选项。
+若 F11 切换全屏，可按 Ctrl+O 查看按键。Windows 下可在代码和备份路径框按 Ctrl+T 选字。终端字体缺少勾号或边框时，运行 `qiaoma --plain`。
 
 也可以在命令行执行 `qiaoma backup --output ../qiaoma-backup.zip`。用 `qiaoma restore ../qiaoma-backup.zip --preview` 预览。确认后改用 `--path ../qiaoma-restored`，指定尚不存在的新目录。
 

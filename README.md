@@ -1,7 +1,7 @@
 ![敲码 qiaoma · 不靠 AI，亲手敲每一行 Python](docs/brand/cover.png)
 
 <p align="center">
-  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-windows-x64.zip"><strong>Windows 免安装版</strong></a> · <a href="#开始练习">其他平台</a> · <a href="docs/guide.md">手册</a>
+  <a href="https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.1/qiaoma-1.1.1-windows-x64.zip"><strong>Windows 免安装版</strong></a> · <a href="#开始练习">其他平台</a> · <a href="docs/guide.md">手册</a>
 </p>
 
 在 AI 能帮你写代码的今天，我想留一个自己想、自己敲、自己改的地方。这就是我做「敲码」的初衷。
@@ -25,13 +25,13 @@
 
 ## 开始练习
 
-**敲码 v1.1.0** 增加了学习路径、按键说明和进度恢复。已有学习目录的同学请先[备份](docs/guide.md#备份和恢复)，再按[升级步骤](docs/guide.md#从旧版升级)更新课程。
+**敲码 v1.1.1** 改善了中文选字、光标定位和终端字体兼容性。课程和进度格式与 v1.1.0 一致。已有学习目录的同学请先[备份](docs/guide.md#备份和恢复)，再按[升级步骤](docs/guide.md#从旧版升级)更新课程。
 
-**Windows 10 / 11 x64**　[下载免安装版 ZIP](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-windows-x64.zip)，右键选择「全部解压」，打开 `Qiaoma` 文件夹，双击 `Qiaoma.exe`。请保留旁边的 `runtime` 文件夹。无需安装 Python，第一次就能离线练习。
+**Windows 10 / 11 x64**　[下载免安装版 ZIP](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.1/qiaoma-1.1.1-windows-x64.zip)，右键选择「全部解压」，打开 `Qiaoma` 文件夹，双击 `Qiaoma.exe`。请保留旁边的 `runtime` 文件夹。无需安装 Python，第一次就能离线练习。
 
 程序尚未签名。如果 Windows 提示发布者未知，请核对下载来源和 [SHA-256 校验值](docs/distribution.md#验证下载)。[Code signing policy · 签名、隐私与卸载](docs/distribution.md#code-signing-policy)
 
-**用本机 Python 启动**　[下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.0.zip)并完整解压。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`。首次启动会联网安装依赖。
+**用本机 Python 启动**　[下载源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.1.zip)并完整解压。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`。首次启动会联网安装依赖。
 
 | 系统 | 在解压目录中启动 |
 | --- | --- |
@@ -42,15 +42,15 @@
 <details>
 <summary>使用 pip 或 uv 安装</summary>
 
-可以从 [PyPI](https://pypi.org/project/qiaoma/1.1.0/) 安装 v1.1.0，也可以从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载同一份 wheel。安装时需要联网下载依赖。使用 pip 时，建议先激活虚拟环境。
+可以从 [PyPI](https://pypi.org/project/qiaoma/1.1.1/) 安装 v1.1.1，也可以从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) 下载同一份 wheel。安装时需要联网下载依赖。使用 pip 时，建议先激活虚拟环境。
 
 ```bash
-python -m pip install qiaoma==1.1.0
+python -m pip install qiaoma==1.1.1
 qiaoma doctor
 qiaoma
 ```
 
-使用 uv 时运行 `uv tool install qiaoma==1.1.0`。
+使用 uv 时运行 `uv tool install qiaoma==1.1.1`。
 
 </details>
 
@@ -62,7 +62,7 @@ qiaoma
 
 做题时可以按 **F11** 查全部按键。今日计划中，按 **F8** 直接续学，按 **F7** 优先复习已到期的题。窗口较窄时，底部只保留常用键，放大到 80 列、24 行以上更容易阅读题面。
 
-**本地开发版 1.1.1.dev0**　若终端把 F11 用作全屏，可按 **Ctrl+O**。Windows 下选字不方便时，在编辑器或备份路径框按 **Ctrl+T**，用系统输入法选好字后点「插入」。边框错位、勾号显示成小方块时，用 `qiaoma --plain` 启动。详见[中文输入与字体](docs/guide.md#中文输入与字体)。上面的 v1.1.0 下载尚不包含这些功能。
+**中文输入与显示**　若终端把 F11 用作全屏，可按 **Ctrl+O**。Windows 下选字不方便时，在编辑器或备份路径框按 **Ctrl+T**，用系统输入法选好字后点「插入」。边框错位、勾号显示成小方块时，用 `qiaoma --plain` 启动。详见[中文输入与字体](docs/guide.md#中文输入与字体)。
 
 ## 进度在哪里？
 
@@ -87,7 +87,7 @@ py -3 start.py -w "$HOME\敲码还原" doctor
 
 ZIP 未加密，收录敲码管理的课程、代码、草稿与进度。到期复习的临时副本留在编辑器内。个人笔记等其他文件请另行复制。若与外部编辑器的修改冲突，可在学习目录的 `drafts` 文件夹里查找另存的草稿。判题会在本机运行代码，请只打开可信的工作区和备份。
 
-[v1.1.0 发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) · [旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
+[v1.1.1 发布说明](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) · [旧版升级](docs/guide.md#从旧版升级) · [启动自检](docs/guide.md#第一次使用) · [用自己的编辑器](docs/guide.md#用自己的编辑器做题)
 
 ## 接下来想练什么？
 

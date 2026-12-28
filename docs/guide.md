@@ -2,13 +2,13 @@
 
 [返回首页](../README.md) · [安装](#第一次使用) · [备份和恢复](#备份和恢复) · [升级](#从旧版升级) · [快捷键](#做题界面快捷键) · [命令](#命令一览) · [课表](#课程地图) · [开发](#参与开发)
 
-本手册对应 **1.1.0**。运行 `qiaoma --version` 可查看版本。还在使用旧版的同学可以查阅 [v1.0.2 手册](https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.2/docs/guide.md)。操作截图取自早期版本，具体题面和菜单以运行版本为准。
+本手册对应 **1.1.1**。运行 `qiaoma --version` 可查看版本。还在使用旧版的同学可以查阅 [v1.0.2 手册](https://github.com/MrJiaTu/qiaoma_python/blob/v1.0.2/docs/guide.md)。操作截图取自早期版本，具体题面和菜单以运行版本为准。
 
 ## 第一次使用
 
 ### Windows 免安装版
 
-下载 [Windows 10 / 11 x64 免安装包](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-windows-x64.zip)，右键选择「全部解压」。打开解压后的 `Qiaoma` 文件夹，双击 **`Qiaoma.exe`**。请保留旁边的 `runtime` 文件夹，里面有专用的 Python、依赖和课程。首次启动也可以离线使用。
+下载 [Windows 10 / 11 x64 免安装包](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.1/qiaoma-1.1.1-windows-x64.zip)，右键选择「全部解压」。打开解压后的 `Qiaoma` 文件夹，双击 **`Qiaoma.exe`**。请保留旁边的 `runtime` 文件夹，里面有专用的 Python、依赖和课程。首次启动也可以离线使用。
 
 - 新学员的默认学习目录是 `%USERPROFILE%\.qiaoma`。更换版本时请备份学习目录，将程序解压到新文件夹，保留原来的学习目录。
 - 想指定位置或排查问题，在 `Qiaoma.exe` 所在文件夹打开 PowerShell，使用以下命令。程序尚未签名，请先核对下载来源和 [SHA-256 校验值](distribution.md#验证下载)。
@@ -22,7 +22,7 @@
 
 ### 用本机 Python 启动
 
-先下载 [v1.1.0 源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.0.zip)。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`，首次启动需联网。**解压整个下载包**到可写目录，选择对应的启动方式。
+先下载 [v1.1.1 源码包](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.1.zip)。需要 [Python 3.10 或更高版本](https://www.python.org/downloads/)、`venv` 和 `pip`，首次启动需联网。**解压整个下载包**到可写目录，选择对应的启动方式。
 
 | 系统 | 在解压目录中启动 |
 | --- | --- |
@@ -80,17 +80,17 @@
 
 ## 用 pip 或 uv 安装
 
-需要 Python 3.10 或更高版本。激活虚拟环境后用以下命令从 [PyPI](https://pypi.org/project/qiaoma/1.1.0/) 安装，首次安装需联网获取依赖。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
+需要 Python 3.10 或更高版本。激活虚拟环境后用以下命令从 [PyPI](https://pypi.org/project/qiaoma/1.1.1/) 安装，首次安装需联网获取依赖。安装后可以用 `qiaoma` 或 `python -m qiaoma` 启动，无需单独执行初始化。
 
 ```bash
-python -m pip install qiaoma==1.1.0
+python -m pip install qiaoma==1.1.1
 qiaoma doctor
 qiaoma
 ```
 
-也可从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载 [wheel](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/qiaoma-1.1.0-py3-none-any.whl)，把命令中的 `qiaoma==1.1.0` 换成本地文件路径。
+也可从 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) 下载 [wheel](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.1/qiaoma-1.1.1-py3-none-any.whl)，把命令中的 `qiaoma==1.1.1` 换成本地文件路径。
 
-使用 uv 时也可以执行 `uv tool install qiaoma==1.1.0`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
+使用 uv 时也可以执行 `uv tool install qiaoma==1.1.1`。若当前终端没有找到工具命令，可执行 `uv tool update-shell` 后重开终端。
 
 ## 备份和恢复
 
@@ -144,14 +144,14 @@ qiaoma -w "D:\我的练习" recover
 如果用 pip 安装，请激活原虚拟环境，**进入原来的学习目录**，再更新程序并自检。
 
 ```bash
-python -m pip install --upgrade qiaoma==1.1.0
+python -m pip install --upgrade qiaoma==1.1.1
 qiaoma --version
 qiaoma doctor
 ```
 
 **更新已有课程**。仅升级程序不会改写已有课程文件。请先确认已经备份，然后运行 `qiaoma -w "原学习目录" update-course`，完成后用 `qiaoma -w "原学习目录" doctor` 自检。把「原学习目录」替换为实际路径。若判题期间另一窗口更改了检查文件，敲码会放弃这次结果，保留当前答案。等升级完成后按 Ctrl+S 重新检查。
 
-- 已验证从 v0.2.0、v0.6.0、v0.7.0、v0.8.0、v0.9.0、v1.0.0、v1.0.1 和 v1.0.2 的标准课程升级。开发预览 `1.1.0.dev0`、`1.1.0.dev1` 的原件也能识别。前 3 个版本会新增 13 道实战题。已通过记录保留，再次检查时采用新版规则。详见[题库审查](course-audit.md)。
+- 已验证从 v0.2.0、v0.6.0、v0.7.0、v0.8.0、v0.9.0、v1.0.0、v1.0.1、v1.0.2 和 v1.1.0 的标准课程升级。开发预览 `1.1.0.dev0`、`1.1.0.dev1` 的原件也能识别。前 3 个版本会新增 13 道实战题。已通过记录保留，再次检查时采用新版规则。详见[题库审查](course-audit.md)。
 - `update-course` 仅更新与历史原件匹配的文件，保留已编辑的答案、自定义判题及 `state.json`。可以重复执行。自定义课程清单或新增文件冲突会在写入前提示。
 - 默认启动时，已有进度的学员会进入今日计划。想体验新手教学，运行 `qiaoma tour`。使用源码包升级旧课程时，在解压目录运行 `python3 start.py -w "原学习目录" update-course`。Windows 免安装版可用 `.\Qiaoma.exe -w "原学习目录" update-course`。
 - 仅打开可信的学习工作区。判题会执行本机代码。14 道使用固定相对路径的内置文件练习在临时目录中检查，避免覆盖学习目录的同名文件。直接运行练习脚本时不提供这项保护，子进程也不提供安全沙箱。
@@ -225,7 +225,7 @@ qiaoma next
 
 ## 中文输入与字体
 
-下面的新快捷键和 `--plain` 选项从 **1.1.1.dev0 本地开发版**开始提供。可用 `qiaoma --version` 查看版本。公开的 1.1.0 仍可用终端粘贴中文、按 F11 查看快捷键。
+以下快捷键和 `--plain` 选项从 **1.1.1** 开始提供。可用 `qiaoma --version` 查看版本。
 
 **输入中文。** 直接在编辑器中输入，先用输入法选词，再继续写代码。如果中文候选框离光标很远、拼音上屏或按键被终端截获，可以试下面的方法。
 
@@ -261,8 +261,8 @@ qiaoma next
 | F8 | 从复习返回课程，全部完成时打开地图 |
 | F9 | 通过后暂停自动跳题，再按一次进入下一题 |
 | F10 | 打开或关闭知识手册，左右翻页，上下滚动 |
-| F11 或 Ctrl+O | 打开或关闭全部快捷键说明，窄屏时可上下滚动。Ctrl+O 用于开发版 |
-| Ctrl+T | Windows 开发版在代码编辑器和备份路径框打开单行中文输入框 |
+| F11 或 Ctrl+O | 打开或关闭全部快捷键说明，窄屏时可上下滚动 |
+| Ctrl+T | Windows 下在代码编辑器和备份路径框打开单行中文输入框 |
 | Ctrl+B | 备份和恢复。F3 切换到已有 ZIP，Enter 预览，F6 确认恢复到新目录 |
 | Ctrl+G | 查看和调整今日计划。在计划里按 F7 复习、F8 续学 |
 | Ctrl+S 或 F12 | 保存并立即检查，到期复习只检查临时副本 |

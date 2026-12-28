@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qiaoma"
-version = "1.1.1.dev0"
+version = "1.1.1"
 description = "敲码 · 交互式中文 Python 练习工具，内置 293 道习题、知识手册和本地判题"
 readme = "docs/pypi.md"
 requires-python = ">=3.10"

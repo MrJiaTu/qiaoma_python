@@ -1,6 +1,10 @@
 # 敲码开发交接
 
-记录日期 2026-12-27。维护入口为 [AGENTS.md](AGENTS.md) 与 [TASKS.md](TASKS.md)。
+记录日期 2026-12-28。维护入口为 [AGENTS.md](AGENTS.md) 与 [TASKS.md](TASKS.md)。
+
+## 1.1.1 发布准备
+
+已获授权按开发分支、主分支、GitHub Releases、PyPI 的顺序发布 1.1.1。远程基线为 `a80b2d7`，上次正式版为 1.1.0。保留既有发布记录，复用主分支同提交的验收产物。暂不签名。
 
 ## 1.1.1.dev0 · Windows 中文输入和字体兼容
 

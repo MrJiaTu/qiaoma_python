@@ -6,7 +6,7 @@
 
 使用 Windows 10 / 11 x64 的完整 CPython 3.13、pip 和系统自带的 .NET Framework 4.x 编译器。以下示例以 PowerShell 和已激活的虚拟环境为准，使用新的输出目录。先联网准备依赖。生成 ZIP 和启动验收时使用本地文件，最终程序无需联网或另装 Python。
 
-本节适用于敲码 v1.1.0。正式版和开发预览包均未签名。预览版的包名、说明和启动器产品版本带有 `.devN`，请分别存放。
+本节适用于敲码 v1.1.1。正式版和开发预览包均未签名。预览版的包名、说明和启动器产品版本带有 `.devN`，请分别存放。
 
 ```powershell
 $out = "dist/preview"
@@ -34,10 +34,10 @@ Get-FileHash -Algorithm SHA256 $archive, $wheel, $sdist, "$out/windows-welcome.s
 
 ## 验证下载
 
-从 [v1.1.0 发布页](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0) 下载 Windows 免安装 ZIP 和 [SHA256SUMS.txt](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0/SHA256SUMS.txt)。在下载目录打开 PowerShell，比较以下命令输出的 `Hash` 与校验文件中对应 ZIP 的值，忽略字母大小写。若不一致，请勿运行，重新下载并核对。当前程序未做代码签名。
+从 [v1.1.1 发布页](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) 下载 Windows 免安装 ZIP 和 [SHA256SUMS.txt](https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.1/SHA256SUMS.txt)。在下载目录打开 PowerShell，比较以下命令输出的 `Hash` 与校验文件中对应 ZIP 的值，忽略字母大小写。若不一致，请勿运行，重新下载并核对。当前程序未做代码签名。
 
 ```powershell
-Get-FileHash .\qiaoma-1.1.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\qiaoma-1.1.1-windows-x64.zip -Algorithm SHA256
 ```
 
 ## Code signing policy
@@ -49,7 +49,7 @@ Get-FileHash .\qiaoma-1.1.0-windows-x64.zip -Algorithm SHA256
 
 Qiaoma is applying for free code signing from SignPath Foundation. Current releases are unsigned. [MrJiaTu](https://github.com/MrJiaTu) is the author, reviewer and signing approver. Every signing request requires manual approval. Only the Qiaoma launcher built from this repository is in scope. See the [privacy policy](#隐私与本地执行) below.
 
-**v1.1.0 的 `Qiaoma.exe` 未签名。** 目前请从上方的 GitHub 发布页下载并核对文件。若今后启用签名，签名范围仅包含本项目从 [C# 源码](../tools/windows/Qiaoma.cs) 构建的启动器，保留随附的 Python 和第三方运行库原件。签名后应验证签名与时间戳，重新打包和验收，再生成下载校验值。
+**v1.1.1 的 `Qiaoma.exe` 未签名。** 目前请从上方的 GitHub 发布页下载并核对文件。若今后启用签名，签名范围仅包含本项目从 [C# 源码](../tools/windows/Qiaoma.cs) 构建的启动器，保留随附的 Python 和第三方运行库原件。签名后应验证签名与时间戳，重新打包和验收，再生成下载校验值。
 
 验收脚本解压后，先用 Windows 自带的 [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-5.1) 只读检查启动器。开发包的 `NotSigned` 会明确显示为未签名。若无法读取签名状态或签名损坏，脚本会停止。检查不会发起签名申请。
 
