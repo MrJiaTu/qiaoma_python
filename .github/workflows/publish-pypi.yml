@@ -1,16 +1,16 @@
-# 仅复用已发布且通过验收的 v1.1.0 附件，不构建或执行包内代码。
-name: Publish qiaoma 1.1.0 to PyPI
+# 仅复用已发布且通过验收的 v1.1.1 附件，不构建或执行包内代码。
+name: Publish qiaoma 1.1.1 to PyPI
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "默认只校验。输入 qiaoma==1.1.0 将公开发布到正式 PyPI"
+        description: "默认只校验。输入 qiaoma==1.1.1 将公开发布到正式 PyPI"
         required: true
         default: verify
         type: string
 
 permissions: {}
-concurrency: qiaoma-pypi-1.1.0
+concurrency: qiaoma-pypi-1.1.1
 
 jobs:
   verify:
@@ -18,27 +18,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # 记录原始提交 d6e058e15f25a0fde59da2c2b23d064398fc5c8a 的两份附件摘要。
+      # 记录原始提交 39d024cdb97184a32c42f3885bc3c5ec9e231f88 的两份附件摘要。
       # 即使 Release 中的附件和校验文件同时发生变化，也会中止。
       - &download
-        name: Download and verify the two tested v1.1.0 distributions
+        name: Download and verify the two tested v1.1.1 distributions
         shell: bash
         run: |
           set -euo pipefail
           mkdir dist
           cd dist
-          base='https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.0'
-          for file in qiaoma-1.1.0-py3-none-any.whl qiaoma-1.1.0.tar.gz; do
+          base='https://github.com/MrJiaTu/qiaoma_python/releases/download/v1.1.1'
+          for file in qiaoma-1.1.1-py3-none-any.whl qiaoma-1.1.1.tar.gz; do
             curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$file" "$base/$file"
           done
           sha256sum --check --strict <<'DIGESTS'
-          8397d235a97891a9ad8cec06fd33ab6e83eab297b90fa58123a94becbce8d9f3  qiaoma-1.1.0-py3-none-any.whl
-          ec8db97010339e0b9fec331fda9f79d78da6867c63352af905cf02426a410e00  qiaoma-1.1.0.tar.gz
+          116f740ea7cdff0d3a0675525d507a83383b47abb34b96fea7c2d1305a55d5d1  qiaoma-1.1.1-py3-none-any.whl
+          8ba78f3855239ba4b5245c08016354817a21fd63e7c26cfe02cff867a7be29bc  qiaoma-1.1.1.tar.gz
           DIGESTS
 
   publish:
     needs: verify
-    if: inputs.confirm == 'qiaoma==1.1.0'
+    if: inputs.confirm == 'qiaoma==1.1.1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi

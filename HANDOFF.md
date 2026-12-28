@@ -2,7 +2,21 @@
 
 记录日期 2026-12-28。维护入口为 [AGENTS.md](AGENTS.md) 与 [TASKS.md](TASKS.md)。
 
-## 1.1.1 发布准备
+## 1.1.1 正式版
+
+[GitHub v1.1.1](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1) 指向 [39d024c](https://github.com/MrJiaTu/qiaoma_python/commit/39d024cdb97184a32c42f3885bc3c5ec9e231f88)。开发分支的[测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52290423433)和[打包](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52290423476)通过后快进合并。同一提交在主分支通过[测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52291020850)和[打包](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52291020717)。两轮均为 Linux 3.10、3.13、3.14 和 Windows、macOS 3.13 五组各 939 项通过，未跳过。
+
+每轮均检查 293 道练习、837 个场景和 10 条升级路径。本地另验证 1.1.0.dev0。Windows 免安装版通过中文输入组件、字体兼容模式、全角空格、撤销、备份恢复和 293 份解答。真实选字与终端限制见下方开发记录。
+
+[发布草稿](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52291627056) 复用主分支产物。核对公开下载和校验清单、Windows 包与主分支验收摘要、源码包的 1,002 个源文件和 wheel 的 925 个程序及课程文件。启动器未签名。
+
+| 分发文件 | SHA-256 |
+| --- | --- |
+| `qiaoma-1.1.1-windows-x64.zip` | `8e7f9d0446db3f9c49a90fc598aa1f42236b66143ac5304f715d6576277b8ba8` |
+| `qiaoma-1.1.1-py3-none-any.whl` | `116f740ea7cdff0d3a0675525d507a83383b47abb34b96fea7c2d1305a55d5d1` |
+| `qiaoma-1.1.1.tar.gz` | `8ba78f3855239ba4b5245c08016354817a21fd63e7c26cfe02cff867a7be29bc` |
+
+### 发布准备
 
 已获授权按开发分支、主分支、GitHub Releases、PyPI 的顺序发布 1.1.1。远程基线为 `a80b2d7`，上次正式版为 1.1.0。保留既有发布记录，复用主分支同提交的验收产物。暂不签名。
 

@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/MrJiaTu/qiaoma_python/releases) 提供已验收的安装包，使用方法见 [wheel 安装说明](pypi.md)。推送代码和创建标签都不会向 PyPI 或 TestPyPI 上传。只有维护者手动启动[发布工作流](../.github/workflows/publish-pypi.yml)并指定正式发布时才会上传。
 
-发布页的 `qiaoma-1.1.0.tar.gz` 是供 pip 安装的 Python 源码分发包，随附独立的安装说明。也可直接安装 wheel。需要查看完整文档和离线图集时，请下载 [GitHub 源码 ZIP](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.0.zip)。Windows x64 学员可直接使用 [免安装版](guide.md#第一次使用)。
+发布页的 `qiaoma-1.1.1.tar.gz` 是供 pip 安装的 Python 源码分发包，随附独立的安装说明。也可直接安装 wheel。需要查看完整文档和离线图集时，请下载 [GitHub 源码 ZIP](https://github.com/MrJiaTu/qiaoma_python/archive/refs/tags/v1.1.1.zip)。Windows x64 学员可直接使用 [免安装版](guide.md#第一次使用)。
 
 ## 1.1.0 首发记录
 
@@ -40,16 +40,16 @@ python tools/check_dist.py dist/python-preview
 | Workflow name | `publish-pypi.yml` |
 | Environment name | `pypi` |
 
-## 从 v1.1.0 发布附件上传
+## 从 v1.1.1 发布附件上传
 
-本流程仅适用于 [v1.1.0](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.0)。对应提交为 [d6e058e](https://github.com/MrJiaTu/qiaoma_python/commit/d6e058e15f25a0fde59da2c2b23d064398fc5c8a)。流程复用通过[跨平台测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52102702874)和[打包验收](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52102702841)的两份文件。发布机不执行包内代码。
+本流程仅适用于 [v1.1.1](https://github.com/MrJiaTu/qiaoma_python/releases/tag/v1.1.1)。对应提交为 [39d024c](https://github.com/MrJiaTu/qiaoma_python/commit/39d024cdb97184a32c42f3885bc3c5ec9e231f88)。流程复用通过[跨平台测试](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52291020850)和[打包验收](https://github.com/MrJiaTu/qiaoma_python/actions/runs/52291020717)的两份文件。发布机不执行包内代码。
 
 1. 打开 [Actions 中的发布工作流](https://github.com/MrJiaTu/qiaoma_python/actions/workflows/publish-pypi.yml)，选择 Run workflow 和 `main`。保留默认值 `verify` 会下载 wheel 和源码分发包，核对固定的 SHA-256，跳过上传。成功的校验任务只说明附件符合预期。核对是否发布时应查看具体任务和 PyPI 上的发行文件。
-2. 确认项目归属、版本号、可信发布者和校验结果后，再次手动运行，输入 `qiaoma==1.1.0` 进行**正式公开发布**。发布任务通过环境审核后，在独立运行器上重新下载并核对相同文件，再通过 PyPA 官方操作获取短期凭据并上传。只有该任务需要 `id-token: write`。
+2. 确认项目归属、版本号、可信发布者和校验结果后，再次手动运行，输入 `qiaoma==1.1.1` 进行**正式公开发布**。发布任务通过环境审核后，在独立运行器上重新下载并核对相同文件，再通过 PyPA 官方操作获取短期凭据并上传。只有该任务需要 `id-token: write`。
 3. 在 PyPI 查看这两份文件及各自的 SHA-256，和工作流里的值比对。在新的虚拟环境中运行以下命令，验证通过后再更新用户安装说明。
 
 ```bash
-python -m pip install --index-url https://pypi.org/simple --no-cache-dir qiaoma==1.1.0
+python -m pip install --index-url https://pypi.org/simple --no-cache-dir qiaoma==1.1.1
 qiaoma --version
 qiaoma doctor
 ```
